@@ -11,3 +11,6 @@ wheels/
 
 # Secrets
 .env
+
+# Generated evaluation audio
+evaluation/samples/
