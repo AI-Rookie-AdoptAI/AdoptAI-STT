@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adoptai.local/schemas/adoption_slots.schema.json",
+  "title": "AdoptAI 입양 공고 슬롯",
+  "description": "유기동물 입양 공고 자동 생성을 위한 정보 추출 슬롯 스키마",
+  "type": "object",
+  "required": [
+    "breed",
+    "estimated_age",
+    "sex",
+    "is_neutered",
+    "weight_kg",
+    "rescue_region",
+    "rescue_date",
+    "shelter_contact"
+  ],
+  "properties": {
+    "breed": {
+      "type": "string",
+      "description": "동물 품종. 대분류(개/고양이)와 세부 품종을 포함할 수 있다.",
+      "examples": ["말티즈", "한국 고양이", "믹스견", "진돗개", "코숏"],
+      "x-required": true
+    },
+    "estimated_age": {
+      "type": "object",
+      "description": "추정 나이. 숫자와 단위로 표현한다.",
+      "required": ["value", "unit"],
+      "properties": {
+        "value": {
+          "type": "number",
+          "minimum": 0,
+          "description": "나이 수치",
+          "examples": [2, 6, 11, 60]
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["년", "개월", "일"],
+          "description": "나이 단위",
+          "examples": ["년", "개월", "일"]
+        }
+      },
+      "examples": [
+        { "value": 2, "unit": "년" },
+        { "value": 6, "unit": "개월" },
+        { "value": 60, "unit": "일" }
+      ],
+      "x-required": true
+    },
+    "sex": {
+      "type": "string",
+      "enum": ["수컷", "암컷", "미상"],
+      "description": "성별",
+      "examples": ["수컷", "암컷", "미상"],
+      "x-required": true
+    },
+    "is_neutered": {
+      "type": "boolean",
+      "description": "중성화 수술 여부",
+      "examples": [true, false],
+      "x-required": true
+    },
+    "weight_kg": {
+      "type": "number",
+      "minimum": 0,
+      "description": "체중(킬로그램)",
+      "examples": [0.2, 3.5, 12, 28],
+      "x-required": true
+    },
+    "appearance": {
+      "type": "string",
+      "description": "모색 및 외형 특징(털색, 크기, 눈 색, 특이한 표식 등)",
+      "examples": [
+        "흰색",
+        "검정색",
+        "삼색",
+        "기타(검흰)",
+        "블랙탄, 단모",
+        "빨간색 목줄 착용"
+      ],
+      "x-required": false
+    },
+    "health_conditions": {
+      "type": "array",
+      "description": "건강 상태 및 확인된 질환명 목록. 건강할 경우 빈 배열",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true,
+      "examples": [
+        [],
+        ["심장사상충"],
+        ["피부병", "슬개골 탈구"],
+        ["자궁축농증", "중성화 수술 필요"]
+      ],
+      "x-required": false
+    },
+    "personality_notes": {
+      "type": "string",
+      "description": "성격, 행동 특성, 구조 경위 등 입양 희망자에게 전달할 특이사항",
+      "examples": [
+        "사람을 잘 따름, 온순함",
+        "활발하고 장난기 많음",
+        "다른 개와 잘 지냄",
+        "수유 중인 모견",
+        "보호자와 연락됨"
+      ],
+      "x-required": false
+    },
+    "rescue_region": {
+      "type": "string",
+      "description": "구조(발견) 지역. 행정구역 또는 구체적 장소",
+      "examples": [
+        "제주시 일도이동",
+        "경남 창원시 성산구 대방동",
+        "서울 강남구 역삼동",
+        "성산구 대방동 덕산아파트 버스정류장"
+      ],
+      "x-required": true
+    },
+    "rescue_date": {
+      "type": "string",
+      "format": "date",
+      "description": "구조(발견) 일자(ISO 8601, YYYY-MM-DD)",
+      "examples": ["2026-06-30", "2026-01-15"],
+      "x-required": true
+    },
+    "shelter_contact": {
+      "type": "string",
+      "description": "보호소 또는 담당 기관 연락처(전화번호)",
+      "pattern": "^[0-9\\-+()\\s]{7,20}$",
+      "examples": ["064-710-4805", "031-123-4567", "02-1234-5678"],
+      "x-required": true
+    }
+  },
+  "additionalProperties": false,
+  "x-slot-groups": {
+    "required": [
+      "breed",
+      "estimated_age",
+      "sex",
+      "is_neutered",
+      "weight_kg",
+      "rescue_region",
+      "rescue_date",
+      "shelter_contact"
+    ],
+    "optional": [
+      "appearance",
+      "health_conditions",
+      "personality_notes"
+    ]
+  }
+}
