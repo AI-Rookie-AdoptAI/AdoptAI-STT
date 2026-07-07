@@ -1,0 +1,334 @@
+"""Uncertainty 기반 재질의(Ask-back) 트리거."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Any, Callable
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from dotenv import load_dotenv
+from google import genai
+from google.genai import types
+from google.oauth2 import service_account
+from pydantic import ValidationError
+
+from llm.slot_extractor import (
+    DEFAULT_LOCATION,
+    DEFAULT_MODEL,
+    VERTEX_SCOPES,
+    detect_missing_slots,
+)
+from models.slots import AdoptionNoticeSlots, EstimatedAge, Sex
+
+DEFAULT_MAX_ROUNDS = 5
+
+# 가장 중요한 누락 슬롯부터 재질의한다.
+SLOT_PRIORITY: tuple[str, ...] = (
+    "breed",
+    "sex",
+    "estimated_age",
+    "weight_kg",
+    "is_neutered",
+    "rescue_region",
+    "rescue_date",
+    "shelter_contact",
+)
+
+SLOT_QUESTION_TEMPLATES: dict[str, str] = {
+    "breed": "품종이 어떻게 되나요? (예: 말티즈, 믹스견)",
+    "estimated_age": "추정 나이를 알려주실 수 있나요? (예: 3살, 6개월)",
+    "sex": "성별이 어떻게 되나요? (수컷/암컷)",
+    "is_neutered": "중성화 여부를 확인해 주실 수 있나요?",
+    "weight_kg": "체중이 어떻게 되나요? (kg 단위로 말씀해 주세요)",
+    "rescue_region": "구조(발견) 지역을 알려주실 수 있나요? (예: 제주시 일도이동)",
+    "rescue_date": "구조(발견) 일자를 알려주실 수 있나요? (예: 2026-06-30, 어제)",
+    "shelter_contact": "보호소 또는 담당 기관 연락처를 알려주실 수 있나요?",
+}
+
+_SLOT_UPDATE_SCHEMAS: dict[str, dict[str, Any]] = {
+    "breed": {
+        "type": "object",
+        "properties": {"breed": {"type": "string"}},
+        "required": ["breed"],
+    },
+    "estimated_age": {
+        "type": "object",
+        "properties": {
+            "estimated_age": {
+                "type": "object",
+                "properties": {
+                    "value": {"type": "number"},
+                    "unit": {"type": "string", "enum": ["년", "개월", "일"]},
+                },
+                "required": ["value", "unit"],
+            }
+        },
+        "required": ["estimated_age"],
+    },
+    "sex": {
+        "type": "object",
+        "properties": {"sex": {"type": "string", "enum": ["수컷", "암컷", "미상"]}},
+        "required": ["sex"],
+    },
+    "is_neutered": {
+        "type": "object",
+        "properties": {"is_neutered": {"type": "boolean"}},
+        "required": ["is_neutered"],
+    },
+    "weight_kg": {
+        "type": "object",
+        "properties": {"weight_kg": {"type": "number"}},
+        "required": ["weight_kg"],
+    },
+    "rescue_region": {
+        "type": "object",
+        "properties": {"rescue_region": {"type": "string"}},
+        "required": ["rescue_region"],
+    },
+    "rescue_date": {
+        "type": "object",
+        "properties": {"rescue_date": {"type": "string"}},
+        "required": ["rescue_date"],
+    },
+    "shelter_contact": {
+        "type": "object",
+        "properties": {"shelter_contact": {"type": "string"}},
+        "required": ["shelter_contact"],
+    },
+}
+
+
+@dataclass(frozen=True)
+class AskBackRound:
+    """재질의 1회차 기록."""
+
+    slot_name: str
+    question: str
+    answer: str
+
+
+@dataclass
+class AskBackResult:
+    """재질의 루프 결과."""
+
+    slots: AdoptionNoticeSlots
+    source_text: str
+    missing_slots: list[str]
+    rounds: list[AskBackRound] = field(default_factory=list)
+    completed: bool = False
+    stopped_reason: str = "no_missing"
+
+
+def pick_next_slot(missing_slots: list[str]) -> str | None:
+    """누락 슬롯 중 우선순위가 가장 높은 항목을 반환한다."""
+    if not missing_slots:
+        return None
+    missing_set = set(missing_slots)
+    for slot_name in SLOT_PRIORITY:
+        if slot_name in missing_set:
+            return slot_name
+    return missing_slots[0]
+
+
+def generate_question(slot_name: str) -> str:
+    """슬롯별 재질의 문장을 생성한다."""
+    if slot_name not in SLOT_QUESTION_TEMPLATES:
+        raise ValueError(f"알 수 없는 슬롯: {slot_name}")
+    return SLOT_QUESTION_TEMPLATES[slot_name]
+
+
+def generate_questions(missing_slots: list[str]) -> list[tuple[str, str]]:
+    """누락 슬롯 목록을 우선순위 순 재질의 (슬롯명, 질문) 목록으로 변환한다."""
+    ordered = [name for name in SLOT_PRIORITY if name in missing_slots]
+    extras = [name for name in missing_slots if name not in SLOT_PRIORITY]
+    return [(name, generate_question(name)) for name in ordered + extras]
+
+
+class AskBackEngine:
+    """재질의 질문 생성 및 슬롯 갱신."""
+
+    def __init__(
+        self,
+        *,
+        client: genai.Client | None = None,
+        model: str | None = None,
+    ) -> None:
+        load_dotenv(ROOT / ".env")
+        self.model = model or os.environ.get("VERTEX_MODEL", DEFAULT_MODEL)
+        self._client = client
+
+    @property
+    def client(self) -> genai.Client:
+        if self._client is None:
+            project_id = os.environ.get("GCP_PROJECT_ID")
+            credentials_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
+            if not project_id or not credentials_path:
+                raise RuntimeError(
+                    "GCP_PROJECT_ID와 GOOGLE_APPLICATION_CREDENTIALS가 .env에 설정되어야 합니다."
+                )
+
+            cred_path = Path(credentials_path)
+            if not cred_path.is_absolute():
+                cred_path = (ROOT / cred_path).resolve()
+            if not cred_path.is_file():
+                raise RuntimeError(
+                    f"서비스 계정 키 파일을 찾을 수 없습니다: {cred_path}"
+                )
+
+            credentials = service_account.Credentials.from_service_account_file(
+                str(cred_path),
+                scopes=VERTEX_SCOPES,
+            )
+            location = os.environ.get("GCP_LOCATION", DEFAULT_LOCATION)
+            self._client = genai.Client(
+                vertexai=True,
+                project=project_id,
+                location=location,
+                credentials=credentials,
+            )
+        return self._client
+
+    def _parse_slot_answer(
+        self,
+        slot_name: str,
+        answer: str,
+        *,
+        reference_date: date,
+    ) -> dict[str, Any]:
+        """재질의 답변을 단일 슬롯 값으로 파싱한다."""
+        schema = _SLOT_UPDATE_SCHEMAS[slot_name]
+        system_prompt = (
+            "당신은 유기동물 입양 공고 정보 추출 전문가입니다. "
+            f"실무자의 재질의 답변에서 '{slot_name}' 슬롯 값만 추출하세요.\n\n"
+            f"기준일: {reference_date.isoformat()} (상대 날짜 '어제' 등은 이 날짜 기준)\n"
+            "- 답변에 없는 정보는 추측하지 마세요.\n"
+            "- JSON 스키마 형식에 맞게 반환하세요."
+        )
+        response = self.client.models.generate_content(
+            model=self.model,
+            contents=answer.strip(),
+            config=types.GenerateContentConfig(
+                system_instruction=system_prompt,
+                temperature=0,
+                response_mime_type="application/json",
+                response_json_schema=schema,
+            ),
+        )
+        if not response.text:
+            raise RuntimeError(f"'{slot_name}' 슬롯 파싱 응답이 비어 있습니다.")
+        return json.loads(response.text)
+
+    def update_slots(
+        self,
+        slots: AdoptionNoticeSlots,
+        slot_name: str,
+        answer: str,
+        source_text: str,
+        *,
+        reference_date: date | None = None,
+    ) -> tuple[AdoptionNoticeSlots, str]:
+        """
+        재질의 답변을 반영해 슬롯과 누적 소스 텍스트를 갱신한다.
+
+        Returns:
+            (갱신된 슬롯, 답변이 추가된 소스 텍스트)
+        """
+        ref_date = reference_date or date.today()
+        parsed = self._parse_slot_answer(slot_name, answer, reference_date=ref_date)
+
+        data = slots.model_dump(mode="json")
+        if slot_name == "estimated_age":
+            data["estimated_age"] = EstimatedAge.model_validate(
+                parsed["estimated_age"]
+            ).model_dump(mode="json")
+        elif slot_name == "sex":
+            data["sex"] = Sex(parsed["sex"]).value
+        elif slot_name == "rescue_date":
+            data["rescue_date"] = parsed["rescue_date"]
+        else:
+            data[slot_name] = parsed[slot_name]
+
+        updated = AdoptionNoticeSlots.model_validate(data)
+        extended_source = f"{source_text.strip()} {answer.strip()}".strip()
+        return updated, extended_source
+
+    def run_askback_loop(
+        self,
+        slots: AdoptionNoticeSlots,
+        source_text: str,
+        missing_slots: list[str],
+        *,
+        get_answer: Callable[[str, str], str],
+        max_rounds: int = DEFAULT_MAX_ROUNDS,
+        reference_date: date | None = None,
+    ) -> AskBackResult:
+        """
+        누락 슬롯이 없어지거나 max_rounds에 도달할 때까지 재질의 루프를 실행한다.
+        """
+        ref_date = reference_date or date.today()
+        current_slots = slots
+        current_source = source_text
+        current_missing = list(missing_slots)
+        rounds: list[AskBackRound] = []
+
+        for _ in range(max_rounds):
+            next_slot = pick_next_slot(current_missing)
+            if next_slot is None:
+                return AskBackResult(
+                    slots=current_slots,
+                    source_text=current_source,
+                    missing_slots=[],
+                    rounds=rounds,
+                    completed=True,
+                    stopped_reason="all_filled",
+                )
+
+            question = generate_question(next_slot)
+            answer = get_answer(next_slot, question).strip()
+            if not answer:
+                break
+
+            try:
+                current_slots, current_source = self.update_slots(
+                    current_slots,
+                    next_slot,
+                    answer,
+                    current_source,
+                    reference_date=ref_date,
+                )
+            except (RuntimeError, ValidationError, json.JSONDecodeError, KeyError):
+                break
+
+            rounds.append(AskBackRound(slot_name=next_slot, question=question, answer=answer))
+            current_missing = detect_missing_slots(
+                current_slots,
+                current_source,
+                reference_date=ref_date,
+            )
+
+            if not current_missing:
+                return AskBackResult(
+                    slots=current_slots,
+                    source_text=current_source,
+                    missing_slots=[],
+                    rounds=rounds,
+                    completed=True,
+                    stopped_reason="all_filled",
+                )
+
+        return AskBackResult(
+            slots=current_slots,
+            source_text=current_source,
+            missing_slots=current_missing,
+            rounds=rounds,
+            completed=not current_missing,
+            stopped_reason="max_rounds" if rounds else "no_missing",
+        )
