@@ -1,0 +1,49 @@
+{
+  "samples": [
+    {
+      "sample": "STT1.m4a",
+      "reference": "믹스견 추정 3살 수컷이고요, 5킬로그램이에요. 슬개골 탈구 2기고 사람은 잘 따라요. 어제 대현동에서 구조했습니다.",
+      "hypothesis_with_prompt": "믹스견 추정 3살 수컷이고요. 5kg이에요. 슬개골 탈구 이기고 사람은 잘 따라요. 어제 대현동에서 구조했습니다.",
+      "hypothesis_without_prompt": "믹스견 주정 3살 소컷이고요. 5kg이에요. 쓸개골 탈구 이기고 사람은 잘 따라요. 어제 대현동에서 구조했습니다.",
+      "wer_with_prompt": 0.08196721311475409,
+      "wer_without_prompt": 0.13114754098360656
+    },
+    {
+      "sample": "STT2.m4a",
+      "reference": "말티즈 암컷인데 중성화는 됐고요, 심장사상충 음성 확인했어요. 추정 나이는 한 2살 정도요.",
+      "hypothesis_with_prompt": "말티즈 암컷인데 중성화는 됐고요. 심장사상충 음성 확인했어요. 추정 나이는 한 2살 정도요.",
+      "hypothesis_without_prompt": "말티즈 암컷인데 중성화는 됐고요 심장 사상충 음성 확인했어요 추정 나이는 한 2살 정도요",
+      "wer_with_prompt": 0.0,
+      "wer_without_prompt": 0.020833333333333332
+    },
+    {
+      "sample": "STT3.m4a",
+      "reference": "포메라니안인데 모색은 흰색이고 추정 4개월령 자견이에요. 어미랑 같이 구조됐어요.",
+      "hypothesis_with_prompt": "포메라니안인데 모색은 흰색이고 추정 4개월령 자견이에요. 어미랑 같이 구조됐어요.",
+      "hypothesis_without_prompt": "포메라니안인데 모색은 흰색이고 추정 사계원령 자견이에요. 어미랑 같이 구조됐어요.",
+      "wer_with_prompt": 0.0,
+      "wer_without_prompt": 0.06976744186046512
+    },
+    {
+      "sample": "STT4.m4a",
+      "reference": "진도믹스 수컷, 추정 5살, 체중 18킬로. 교통사고로 왼쪽 뒷다리 골절 있어요. 현재 치료 중입니다.",
+      "hypothesis_with_prompt": "진도 믹스 수컷 추정 5살 체중 18kg 교통사고로 왼쪽 뒷다리 골절 있어요. 현재 치료 중입니다.",
+      "hypothesis_without_prompt": "진도 믹스 수컷 추정 5살 체중 18kg 교통사고로 왼쪽 뒷다리 골절 있어요. 현재 치료 중입니다.",
+      "wer_with_prompt": 0.057692307692307696,
+      "wer_without_prompt": 0.057692307692307696
+    },
+    {
+      "sample": "STT5.m4a",
+      "reference": "비숑 암컷이고요, 중성화 완료됐어요. 추정 2살, 결막염 있어서 안약 처방 중이에요.",
+      "hypothesis_with_prompt": "비중 암컷이고요. 중성화 완료됐어요. 추정 2살 결막염 있어서 안약 처방 중이에요.",
+      "hypothesis_without_prompt": "비중 암컷이고요 중성화 완료됐어요 추정 두살 결막염 있어서 언약 처방 중이에요",
+      "wer_with_prompt": 0.023255813953488372,
+      "wer_without_prompt": 0.06976744186046512
+    }
+  ],
+  "summary": {
+    "avg_wer_with_prompt": 0.0326,
+    "avg_wer_without_prompt": 0.0698,
+    "avg_improvement": 0.0373
+  }
+}

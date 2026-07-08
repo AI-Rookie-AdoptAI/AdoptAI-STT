@@ -3,16 +3,16 @@
     "animal_count": 1500,
     "source": "APMS abandonmentPublicService_v2",
     "top_n": 35,
-    "breed_count": 35,
+    "breed_count": 36,
     "medical_count": 35,
-    "shelter_count": 35,
+    "shelter_count": 40,
     "abbreviation_count": 3,
     "location_count": 35,
     "whisper_prompt": {
       "tokens": {
-        "whisper": 224,
-        "tiktoken_cl100k": 278,
-        "chars": 263,
+        "whisper": 222,
+        "tiktoken_cl100k": 289,
+        "chars": 265,
         "max_tokens": 224
       },
       "included_counts": {
@@ -33,6 +33,7 @@
     "푸들",
     "포메라니안",
     "진도견",
+    "비숑",
     "비숑 프리제",
     "치와와",
     "골든 리트리버",
@@ -99,6 +100,14 @@
     "호흡 미약"
   ],
   "shelter_terms": [
+    "추정",
+    "수컷",
+    "암컷",
+    "자견",
+    "성견",
+    "노견",
+    "안약",
+    "처방",
     "중성화 완료",
     "중성화 미완료",
     "중성화 O",
@@ -109,9 +118,6 @@
     "추정 나이",
     "개월령",
     "주령",
-    "성견",
-    "자견",
-    "노견",
     "입소",
     "입양",
     "유기",
@@ -187,7 +193,7 @@
       "푸들",
       "포메라니안",
       "진도견",
-      "비숑 프리제"
+      "비숑"
     ],
     "medical_terms": [
       "슬개골 탈구",
@@ -206,14 +212,14 @@
       "FVRCP"
     ],
     "shelter_terms": [
-      "중성화 완료",
-      "중성화 미완료",
-      "중성화 O",
-      "중성화 X",
-      "마이크로칩",
-      "내장칩",
-      "칩 없음",
-      "추정 나이"
+      "추정",
+      "수컷",
+      "암컷",
+      "자견",
+      "성견",
+      "노견",
+      "안약",
+      "처방"
     ],
     "locations": [
       "부산광역시",

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 WHISPER_MAX_PROMPT_TOKENS = 224
-PROMPT_PREFIX = "유기동물 보호소 입양 공고 음성입니다. "
+# "심장사상충"을 붙여쓴 형태로 자연 문장에 반복 노출해 띄어쓰기 분리("심장 사상충") 오인식을 억제
+PROMPT_PREFIX = "유기동물 보호소 입양 공고 음성입니다. 심장사상충 검사로 심장사상충 음성 여부를 확인합니다. "
 
 PROMPT_CATEGORY_ORDER = [
     "breeds",
