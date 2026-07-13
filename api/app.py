@@ -2,6 +2,8 @@
 
 from fastapi import FastAPI
 
+from api.routes.notice import router as notice_router
+from api.routes.pipeline import router as pipeline_router
 from api.routes.slots import router as slots_router
 
 app = FastAPI(
@@ -11,6 +13,8 @@ app = FastAPI(
 )
 
 app.include_router(slots_router)
+app.include_router(pipeline_router)
+app.include_router(notice_router)
 
 
 @app.get("/health")
