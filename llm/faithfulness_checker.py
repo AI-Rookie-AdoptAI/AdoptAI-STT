@@ -96,14 +96,41 @@ def _nli_response_schema() -> dict[str, Any]:
                                 NLI_LABEL_CONTRADICTION,
                             ],
                         },
+                        "introduces_unsupported_fact": {
+                            "type": "boolean",
+                            "description": (
+                                "슬롯에 없는 새로운 사실·수치·특성을 추가하면 true. "
+                                "슬롯 내용의 재서술·관용 표현이면 false."
+                            ),
+                        },
                         "reason": {"type": "string"},
                     },
-                    "required": ["sentence", "label", "reason"],
+                    "required": [
+                        "sentence",
+                        "label",
+                        "introduces_unsupported_fact",
+                        "reason",
+                    ],
                 },
             }
         },
         "required": ["results"],
     }
+
+
+def should_flag_sentence(label: str, *, introduces_unsupported_fact: bool) -> bool:
+    """
+    Faithfulness 플래그 여부.
+
+    - contradiction: 항상 플래그
+    - neutral: 슬롯에 없는 새 사실을 추가한 경우만 플래그
+    - entailment: 통과
+    """
+    if label == NLI_LABEL_CONTRADICTION:
+        return True
+    if label == NLI_LABEL_NEUTRAL and introduces_unsupported_fact:
+        return True
+    return False
 
 
 def _slots_premise(slots: AdoptionNoticeSlots) -> str:
@@ -162,25 +189,44 @@ class FaithfulnessChecker:
         sentences: list[str] | None = None,
     ) -> FaithfulnessResult:
         """
-        공고문 각 문장이 슬롯 데이터에서 entail되는지 NLI로 검증한다.
+        공고문 각 문장이 슬롯 데이터에 충실한지 NLI로 검증한다.
 
-        entailment만 통과로 간주하며, neutral/contradiction은 플래그한다.
+        플래그 기준:
+        - contradiction: 항상 플래그
+        - neutral: 슬롯에 없는 새 사실 추가 시에만 플래그
+        - 슬롯 기반 재서술·보호소 관용 표현은 통과
         """
         target_sentences = sentences if sentences is not None else extract_notice_sentences(notice)
         if not target_sentences:
             return FaithfulnessResult(passed=True)
 
         system_prompt = (
-            "당신은 자연어 추론(NLI) 전문가입니다. "
-            "premise(슬롯 데이터)가 hypothesis(공고문 문장)를 지지하는지 판별하세요.\n\n"
-            "라벨:\n"
-            "- entailment: 슬롯 데이터로부터 직접 도출되거나, 사실 추가 없이 허용되는 일반 표현\n"
-            "- neutral: 슬롯에 없는 새로운 사실·수치·특성을 추가함\n"
-            "- contradiction: 슬롯 데이터와 모순됨\n\n"
-            "규칙:\n"
-            "- 슬롯에 없는 품종, 나이, 질병, 성격, 지역 등을 추가하면 neutral 또는 contradiction.\n"
-            "- '입양을 기다립니다' 같은 일반적 안내 문구는 entailment.\n"
-            "- 입력 문장 순서와 동일한 순서로 results를 반환하세요."
+            "당신은 유기동물 입양 공고문의 Faithfulness(충실성) 검증을 위한 "
+            "자연어 추론(NLI) 전문가입니다. "
+            "premise는 슬롯 JSON이고, hypothesis는 공고문 문장입니다.\n\n"
+            "라벨 정의:\n"
+            "- entailment: 슬롯 사실과 일치하거나 자연스럽게 재서술한 경우, "
+            "또는 새 사실을 넣지 않은 보호소 공고의 일반/관용 표현\n"
+            "- neutral: 슬롯과 모순되지는 않지만, 슬롯만으로는 확정할 수 없는 내용. "
+            "슬롯 사실을 언급한 자연스러운 서술이면 여기에 두되 "
+            "introduces_unsupported_fact=false 로 표시하세요.\n"
+            "- contradiction: 슬롯 값과 반대되거나 명백히 틀린 내용 "
+            "(예: 성별·중성화·질병·지역 불일치)\n\n"
+            "introduces_unsupported_fact 규칙 (중요):\n"
+            "- true: 슬롯에 전혀 없는 새 사실/수치/특성/사건을 추가 "
+            "(예: 슬롯에 없는 '활발하고 장난기 많음', 없는 질병명, 없는 예방접종 완료)\n"
+            "- false: 슬롯에 있는 값을 직접·간접 언급한 문장, 또는 관용적 안내 문구\n\n"
+            "통과해야 하는 예시 (introduces_unsupported_fact=false):\n"
+            "- health_conditions에 '슬개골 탈구'가 있을 때 "
+            "'구조 당시 확인된 건강 상태는 슬개골 탈구 2기입니다'\n"
+            "- '입양 문의는 아래 연락처로 부탁드립니다', '따뜻한 가족을 기다립니다' 등 "
+            "보호소 공고 관용 표현\n"
+            "- 품종·나이·체중·중성화·구조 지역 등 슬롯 값의 자연스러운 재서술\n\n"
+            "플래그해야 하는 예시 (introduces_unsupported_fact=true 또는 contradiction):\n"
+            "- 슬롯 personality_notes와 다른 성격 창작\n"
+            "- 슬롯에 없는 예방접종·추가 질환·성격·사연 창작\n"
+            "- 슬롯과 반대되는 성별·중성화·품종 등\n\n"
+            "입력 문장 순서와 동일한 순서로 results를 반환하세요."
         )
 
         numbered = "\n".join(
@@ -213,11 +259,17 @@ class FaithfulnessChecker:
                 item = results[idx]
                 label = str(item.get("label", NLI_LABEL_NEUTRAL))
                 reason = str(item.get("reason", ""))
+                introduces_unsupported = bool(
+                    item.get("introduces_unsupported_fact", label != NLI_LABEL_ENTAILMENT)
+                )
             else:
                 label = NLI_LABEL_NEUTRAL
                 reason = "NLI 결과 누락"
+                introduces_unsupported = True
 
-            if label != NLI_LABEL_ENTAILMENT:
+            if should_flag_sentence(
+                label, introduces_unsupported_fact=introduces_unsupported
+            ):
                 flagged.append(
                     FlaggedSentence(sentence=sentence, label=label, reason=reason)
                 )

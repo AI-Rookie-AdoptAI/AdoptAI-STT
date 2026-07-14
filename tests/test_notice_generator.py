@@ -20,6 +20,7 @@ from llm.faithfulness_checker import (
     FaithfulnessChecker,
     check_faithfulness,
     extract_notice_sentences,
+    should_flag_sentence,
 )
 from llm.notice_generator import GeneratedNotice, NoticeGenerator, generate_notice
 from models.slots import AdoptionNoticeSlots
@@ -103,6 +104,13 @@ class TestNoticeGenerator:
 
 
 class TestFaithfulnessChecker:
+    def test_should_flag_sentence_policy(self) -> None:
+        assert should_flag_sentence(NLI_LABEL_CONTRADICTION, introduces_unsupported_fact=False)
+        assert should_flag_sentence(NLI_LABEL_CONTRADICTION, introduces_unsupported_fact=True)
+        assert should_flag_sentence(NLI_LABEL_NEUTRAL, introduces_unsupported_fact=True)
+        assert not should_flag_sentence(NLI_LABEL_NEUTRAL, introduces_unsupported_fact=False)
+        assert not should_flag_sentence(NLI_LABEL_ENTAILMENT, introduces_unsupported_fact=False)
+
     def test_faithfulness_passes_when_all_entailed(self) -> None:
         slots = _make_slots()
         notice = _make_notice()
@@ -112,9 +120,43 @@ class TestFaithfulnessChecker:
                 {
                     "sentence": sentence,
                     "label": NLI_LABEL_ENTAILMENT,
+                    "introduces_unsupported_fact": False,
                     "reason": "슬롯 데이터와 일치",
                 }
                 for sentence in sentences
+            ]
+        }
+        client = _mock_vertex_client([nli_payload])
+        checker = FaithfulnessChecker(client=client)
+
+        result = check_faithfulness(notice, slots, checker=checker)
+
+        assert result.passed is True
+        assert result.flagged_sentences == []
+
+    def test_slot_based_neutral_paraphrase_passes(self) -> None:
+        """슬롯 건강 정보를 재서술한 neutral 문장은 플래그하지 않는다."""
+        slots = _make_slots(health_conditions=["슬개골 탈구"])
+        sentence = "구조 당시 확인된 건강 상태는 슬개골 탈구 2기입니다"
+        notice = GeneratedNotice(
+            title="믹스견 입양 공고",
+            body=sentence,
+            info_table=_make_notice().info_table,
+        )
+        nli_payload = {
+            "results": [
+                {
+                    "sentence": notice.title,
+                    "label": NLI_LABEL_ENTAILMENT,
+                    "introduces_unsupported_fact": False,
+                    "reason": "제목은 허용",
+                },
+                {
+                    "sentence": sentence,
+                    "label": NLI_LABEL_NEUTRAL,
+                    "introduces_unsupported_fact": False,
+                    "reason": "슬롯 health_conditions의 재서술",
+                },
             ]
         }
         client = _mock_vertex_client([nli_payload])
@@ -138,11 +180,13 @@ class TestFaithfulnessChecker:
                 {
                     "sentence": sentences[0],
                     "label": NLI_LABEL_ENTAILMENT,
+                    "introduces_unsupported_fact": False,
                     "reason": "제목은 슬롯과 일치",
                 },
                 {
                     "sentence": sentences[1],
                     "label": NLI_LABEL_NEUTRAL,
+                    "introduces_unsupported_fact": True,
                     "reason": "슬롯에 없는 성격 묘사(활발하고 장난기 많음)가 추가됨",
                 },
             ]
@@ -167,6 +211,7 @@ class TestFaithfulnessChecker:
                         {
                             "sentence": notice.title,
                             "label": NLI_LABEL_CONTRADICTION,
+                            "introduces_unsupported_fact": False,
                             "reason": "품종 불일치",
                         }
                     ]
