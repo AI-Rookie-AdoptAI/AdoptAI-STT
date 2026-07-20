@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
 
+from api.schemas import FaithfulnessResponse, FlaggedSentenceResponse, NoticeResponse
 from llm.faithfulness_checker import FaithfulnessChecker, check_faithfulness
 from llm.notice_generator import NoticeGenerator, generate_notice
 from llm.slot_extractor import SlotExtractor
@@ -40,37 +40,13 @@ def _get_checker() -> FaithfulnessChecker:
     return _checker
 
 
-class FlaggedSentenceResponse(BaseModel):
-    sentence: str
-    label: str
-    reason: str
-
-
-class FaithfulnessResponse(BaseModel):
-    passed: bool
-    flagged_sentences: list[FlaggedSentenceResponse] = Field(default_factory=list)
-
-
-class NoticeGenerateResponse(BaseModel):
-    title: str
-    body: str
-    info_table: dict[str, str]
-    faithfulness: FaithfulnessResponse
-
-
-@router.post("/generate", response_model=NoticeGenerateResponse)
-def generate_adoption_notice(slots: AdoptionNoticeSlots) -> NoticeGenerateResponse:
-    """완성된 슬롯으로 입양 공고문을 생성하고 Faithfulness를 검증한다."""
+def build_notice_response(slots: AdoptionNoticeSlots) -> NoticeResponse:
+    """슬롯으로 공고문을 생성하고 Faithfulness 검증 결과를 반환한다."""
     generator = _get_generator()
     checker = _get_checker()
-
-    try:
-        notice = generate_notice(slots, generator=generator)
-        faithfulness = check_faithfulness(notice, slots, checker=checker)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-    return NoticeGenerateResponse(
+    notice = generate_notice(slots, generator=generator)
+    faithfulness = check_faithfulness(notice, slots, checker=checker)
+    return NoticeResponse(
         title=notice.title,
         body=notice.body,
         info_table=notice.info_table,
@@ -82,3 +58,12 @@ def generate_adoption_notice(slots: AdoptionNoticeSlots) -> NoticeGenerateRespon
             ],
         ),
     )
+
+
+@router.post("/generate", response_model=NoticeResponse)
+def generate_adoption_notice(slots: AdoptionNoticeSlots) -> NoticeResponse:
+    """완성된 슬롯으로 입양 공고문을 생성하고 Faithfulness를 검증한다."""
+    try:
+        return build_notice_response(slots)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc

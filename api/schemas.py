@@ -1,0 +1,69 @@
+"""API 공통 응답 스키마."""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, Field
+
+from models.slots import AdoptionNoticeSlots
+
+
+class FlaggedSentenceResponse(BaseModel):
+    sentence: str
+    label: str
+    reason: str
+
+
+class FaithfulnessResponse(BaseModel):
+    passed: bool
+    flagged_sentences: list[FlaggedSentenceResponse] = Field(default_factory=list)
+
+
+class NoticeResponse(BaseModel):
+    title: str
+    body: str
+    info_table: dict[str, str]
+    faithfulness: FaithfulnessResponse
+
+
+class PipelineResponse(BaseModel):
+    session_id: str
+    completed: bool
+    question: str | None
+    slots: AdoptionNoticeSlots
+    corrected_text: str
+    missing_slots: list[str] = Field(default_factory=list)
+    ready_for_notice: bool = False
+    ttl_remaining_seconds: int = 0
+
+
+class PipelineStatusResponse(BaseModel):
+    session_id: str
+    exists: bool
+    completed: bool
+    ready_for_notice: bool
+    missing_slots: list[str] = Field(default_factory=list)
+    pending_slot: str | None = None
+    rounds: int = 0
+    ttl_remaining_seconds: int = 0
+
+
+class PipelineCompleteResponse(BaseModel):
+    session_id: str
+    slots: AdoptionNoticeSlots
+    notice: NoticeResponse
+
+
+class SttTranscribeResponse(BaseModel):
+    stt_text: str
+    use_prompt: bool
+
+
+class SttTranscribeAndStartResponse(SttTranscribeResponse):
+    session_id: str
+    completed: bool
+    question: str | None
+    slots: AdoptionNoticeSlots
+    corrected_text: str
+    missing_slots: list[str] = Field(default_factory=list)
+    ready_for_notice: bool = False
+    ttl_remaining_seconds: int = 0

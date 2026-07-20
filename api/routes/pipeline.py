@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import json
-import uuid
-from dataclasses import dataclass
 from datetime import date
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
+from api.routes.notice import build_notice_response
+from api.schemas import (
+    PipelineCompleteResponse,
+    PipelineResponse,
+    PipelineStatusResponse,
+)
+from api.session_store import PipelineSession, pipeline_sessions
 from llm.askback import (
     DEFAULT_MAX_ROUNDS,
     AskBackEngine,
@@ -17,7 +22,6 @@ from llm.askback import (
     pick_next_slot,
 )
 from llm.slot_extractor import SlotExtractor, detect_missing_slots
-from models.slots import AdoptionNoticeSlots
 
 router = APIRouter(prefix="/pipeline", tags=["pipeline"])
 
@@ -40,20 +44,6 @@ def _get_askback() -> AskBackEngine:
     return _askback
 
 
-@dataclass
-class _PipelineSession:
-    slots: AdoptionNoticeSlots
-    source_text: str
-    corrected_text: str
-    missing_slots: list[str]
-    pending_slot: str | None
-    reference_date: date
-    rounds: int = 0
-
-
-_sessions: dict[str, _PipelineSession] = {}
-
-
 class PipelineStartRequest(BaseModel):
     stt_text: str = Field(min_length=1, description="STT 변환된 텍스트")
 
@@ -63,11 +53,8 @@ class PipelineAnswerRequest(BaseModel):
     answer: str = Field(min_length=1, description="재질의에 대한 답변")
 
 
-class PipelineResponse(BaseModel):
+class PipelineCompleteRequest(BaseModel):
     session_id: str
-    completed: bool
-    question: str | None
-    slots: AdoptionNoticeSlots
 
 
 def _next_question(missing_slots: list[str]) -> tuple[str | None, str | None]:
@@ -77,53 +64,59 @@ def _next_question(missing_slots: list[str]) -> tuple[str | None, str | None]:
     return pending, generate_question(pending)
 
 
-@router.post("/start", response_model=PipelineResponse)
-def start_pipeline(body: PipelineStartRequest) -> PipelineResponse:
-    """STT 텍스트에서 슬롯을 추출하고, 누락 슬롯이 있으면 첫 재질의를 반환한다."""
+def _to_pipeline_response(session: PipelineSession) -> PipelineResponse:
+    question = generate_question(session.pending_slot) if session.pending_slot else None
+
+    return PipelineResponse(
+        session_id=session.session_id,
+        completed=not session.missing_slots,
+        question=question,
+        slots=session.slots,
+        corrected_text=session.corrected_text,
+        missing_slots=session.missing_slots,
+        ready_for_notice=session.ready_for_notice,
+        ttl_remaining_seconds=session.ttl_remaining_seconds,
+    )
+
+
+def start_pipeline_from_text(stt_text: str) -> PipelineResponse:
+    """STT 텍스트로 파이프라인을 시작하고 세션을 생성한다."""
     extractor = _get_extractor()
     ref_date = date.today()
 
-    try:
-        extraction = extractor.extract_slots(body.stt_text, reference_date=ref_date)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-    session_id = str(uuid.uuid4())
+    extraction = extractor.extract_slots(stt_text, reference_date=ref_date)
     missing = list(extraction.missing_slots)
-    pending_slot, question = _next_question(missing) if missing else (None, None)
-    completed = not missing
+    pending_slot, _ = _next_question(missing) if missing else (None, None)
 
-    _sessions[session_id] = _PipelineSession(
-        slots=extraction.slots,
-        source_text=extraction.corrected_text,
+    session = pipeline_sessions.create(
+        raw_text=extraction.raw_text,
         corrected_text=extraction.corrected_text,
+        slots=extraction.slots,
         missing_slots=missing,
         pending_slot=pending_slot,
         reference_date=ref_date,
     )
+    return _to_pipeline_response(session)
 
-    return PipelineResponse(
-        session_id=session_id,
-        completed=completed,
-        question=question,
-        slots=extraction.slots,
-    )
+
+@router.post("/start", response_model=PipelineResponse)
+def start_pipeline(body: PipelineStartRequest) -> PipelineResponse:
+    """STT 텍스트에서 슬롯을 추출하고, 누락 슬롯이 있으면 첫 재질의를 반환한다."""
+    try:
+        return start_pipeline_from_text(body.stt_text)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @router.post("/answer", response_model=PipelineResponse)
 def answer_pipeline(body: PipelineAnswerRequest) -> PipelineResponse:
     """재질의 답변을 슬롯에 반영하고, 다음 질문 또는 완료 상태를 반환한다."""
-    session = _sessions.get(body.session_id)
+    session = pipeline_sessions.get(body.session_id)
     if session is None:
-        raise HTTPException(status_code=404, detail="세션을 찾을 수 없습니다.")
+        raise HTTPException(status_code=404, detail="세션을 찾을 수 없거나 만료되었습니다.")
 
     if session.pending_slot is None:
-        return PipelineResponse(
-            session_id=body.session_id,
-            completed=True,
-            question=None,
-            slots=session.slots,
-        )
+        return _to_pipeline_response(session)
 
     askback = _get_askback()
     try:
@@ -152,27 +145,67 @@ def answer_pipeline(body: PipelineAnswerRequest) -> PipelineResponse:
 
     if not missing:
         session.pending_slot = None
-        return PipelineResponse(
-            session_id=body.session_id,
-            completed=True,
-            question=None,
-            slots=updated_slots,
-        )
-
-    if session.rounds >= DEFAULT_MAX_ROUNDS:
+    elif session.rounds >= DEFAULT_MAX_ROUNDS:
         session.pending_slot = None
-        return PipelineResponse(
-            session_id=body.session_id,
+    else:
+        pending_slot, _ = _next_question(missing)
+        session.pending_slot = pending_slot
+
+    pipeline_sessions.save(session)
+    return _to_pipeline_response(session)
+
+
+@router.get("/status/{session_id}", response_model=PipelineStatusResponse)
+def get_pipeline_status(session_id: str) -> PipelineStatusResponse:
+    """세션 상태를 조회한다."""
+    session = pipeline_sessions.get(session_id)
+    if session is None:
+        return PipelineStatusResponse(
+            session_id=session_id,
+            exists=False,
             completed=False,
-            question=None,
-            slots=updated_slots,
+            ready_for_notice=False,
         )
 
-    pending_slot, question = _next_question(missing)
-    session.pending_slot = pending_slot
-    return PipelineResponse(
+    return PipelineStatusResponse(
+        session_id=session_id,
+        exists=True,
+        completed=not session.missing_slots,
+        ready_for_notice=session.ready_for_notice,
+        missing_slots=session.missing_slots,
+        pending_slot=session.pending_slot,
+        rounds=session.rounds,
+        ttl_remaining_seconds=session.ttl_remaining_seconds,
+    )
+
+
+@router.post("/complete", response_model=PipelineCompleteResponse)
+def complete_pipeline(body: PipelineCompleteRequest) -> PipelineCompleteResponse:
+    """
+    세션의 현재 슬롯으로 공고문을 생성하고 Faithfulness를 검증한다.
+
+    재질의가 진행 중(pending_slot 존재)이면 409를 반환한다.
+    """
+    session = pipeline_sessions.get(body.session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="세션을 찾을 수 없거나 만료되었습니다.")
+
+    if session.pending_slot is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"재질의가 아직 진행 중입니다 (pending: {session.pending_slot}). "
+                "POST /pipeline/answer로 답변을 완료한 뒤 호출하세요."
+            ),
+        )
+
+    try:
+        notice = build_notice_response(session.slots)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    return PipelineCompleteResponse(
         session_id=body.session_id,
-        completed=False,
-        question=question,
-        slots=updated_slots,
+        slots=session.slots,
+        notice=notice,
     )
