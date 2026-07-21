@@ -19,7 +19,7 @@ from google.genai import types
 from google.oauth2 import service_account
 from pydantic import ValidationError
 
-from llm.slot_extractor import DEFAULT_LOCATION, DEFAULT_MODEL, VERTEX_SCOPES
+from llm.config import DEFAULT_LOCATION, VERTEX_SCOPES, resolve_model_name
 from models.slots import AdoptionNoticeSlots
 
 INFO_TABLE_KEYS: tuple[str, ...] = (
@@ -82,7 +82,7 @@ def _slots_for_prompt(slots: AdoptionNoticeSlots) -> str:
 
 
 class NoticeGenerator:
-    """Vertex AI Gemini 2.5 Flash 입양 공고문 생성기."""
+    """Vertex AI Gemini 입양 공고문 생성기."""
 
     def __init__(
         self,
@@ -91,7 +91,7 @@ class NoticeGenerator:
         model: str | None = None,
     ) -> None:
         load_dotenv(ROOT / ".env")
-        self.model = model or os.environ.get("VERTEX_MODEL", DEFAULT_MODEL)
+        self.model = resolve_model_name(role="notice", model=model)
         self._client = client
 
     @property

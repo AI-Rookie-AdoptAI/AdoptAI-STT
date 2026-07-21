@@ -19,8 +19,8 @@ from google import genai
 from google.genai import types
 from google.oauth2 import service_account
 
+from llm.config import DEFAULT_LOCATION, VERTEX_SCOPES, resolve_model_name
 from llm.notice_generator import GeneratedNotice
-from llm.slot_extractor import DEFAULT_LOCATION, DEFAULT_MODEL, VERTEX_SCOPES
 from models.slots import AdoptionNoticeSlots
 
 NLI_LABEL_ENTAILMENT = "entailment"
@@ -147,7 +147,7 @@ class FaithfulnessChecker:
         model: str | None = None,
     ) -> None:
         load_dotenv(ROOT / ".env")
-        self.model = model or os.environ.get("VERTEX_MODEL", DEFAULT_MODEL)
+        self.model = resolve_model_name(role="checker", model=model)
         self._client = client
 
     @property

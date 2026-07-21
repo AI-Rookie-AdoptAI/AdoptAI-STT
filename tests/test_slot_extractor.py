@@ -225,6 +225,44 @@ class TestSlotExtractor:
         extractor = SlotExtractor(client=client)
         assert extractor.correct_stt_text("테스트") == "테스트"
 
+    def test_empty_required_slots_become_missing_not_validation_error(self) -> None:
+        """breed/rescue_region이 비어 있어도 검증 실패 없이 missing_slots에 들어간다."""
+        sparse_slots = {
+            "breed": "",
+            "estimated_age": {"value": 4, "unit": "개월"},
+            "sex": "미상",
+            "is_neutered": False,
+            "weight_kg": 0,
+            "appearance": None,
+            "health_conditions": ["슬개골 탈구"],
+            "personality_notes": None,
+            "rescue_region": "",
+            "rescue_date": "2026-07-20",
+            "shelter_contact": "",
+        }
+        client = _mock_client(
+            [
+                {
+                    "corrected_text": (
+                        "심장사상충 음성이고요, 슬개골 탈구 있어요. "
+                        "추정 나이는 개월령으로 4개월령 정도 됩니다."
+                    )
+                },
+                sparse_slots,
+            ]
+        )
+        extractor = SlotExtractor(client=client, model="gemini-2.5-flash")
+        result = extractor.extract_slots(
+            "심장사상이 음성이고요, 쓸개골 탈구 있어요. 추정 나이는 개월령으로 사계원령 정도 됩니다.",
+            reference_date=date(2026, 7, 20),
+        )
+
+        assert result.slots.breed == "미상"
+        assert result.slots.rescue_region == "미상"
+        assert "breed" in result.missing_slots
+        assert "rescue_region" in result.missing_slots
+        assert "shelter_contact" in result.missing_slots
+
 
 class TestDomainVocab:
     def test_vocab_contains_medical_terms(self, vocab: dict) -> None:

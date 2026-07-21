@@ -20,12 +20,8 @@ from google.genai import types
 from google.oauth2 import service_account
 from pydantic import ValidationError
 
-from llm.slot_extractor import (
-    DEFAULT_LOCATION,
-    DEFAULT_MODEL,
-    VERTEX_SCOPES,
-    detect_missing_slots,
-)
+from llm.config import DEFAULT_LOCATION, VERTEX_SCOPES, resolve_model_name
+from llm.slot_extractor import detect_missing_slots
 from models.slots import AdoptionNoticeSlots, EstimatedAge, Sex
 
 DEFAULT_MAX_ROUNDS = 5
@@ -162,7 +158,7 @@ class AskBackEngine:
         model: str | None = None,
     ) -> None:
         load_dotenv(ROOT / ".env")
-        self.model = model or os.environ.get("VERTEX_MODEL", DEFAULT_MODEL)
+        self.model = resolve_model_name(role="askback", model=model)
         self._client = client
 
     @property

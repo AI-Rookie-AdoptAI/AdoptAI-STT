@@ -21,13 +21,15 @@ from google.genai import types
 from google.oauth2 import service_account
 from pydantic import ValidationError
 
+from llm.config import (
+    DEFAULT_LOCATION,
+    DEFAULT_MODEL,
+    VERTEX_SCOPES,
+    resolve_model_name,
+)
 from models.slots import AdoptionNoticeSlots, Sex, SLOT_FIELD_META
 
 DEFAULT_VOCAB_PATH = ROOT / "domain_vocab.json"
-DEFAULT_MODEL = "gemini-2.5-flash"
-DEFAULT_LOCATION = "us-central1"
-# Vertex AI 서비스 계정 인증에 필요한 OAuth 스코프.
-VERTEX_SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
 
 _AMBIGUOUS_REGION_PATTERN = re.compile(
     r"OO|XX|\?\?\?|미상|불명|미확인|알\s*수\s*없",
@@ -140,19 +142,61 @@ def _slot_response_schema() -> dict[str, Any]:
     """Gemini structured output용 JSON Schema."""
     schema = AdoptionNoticeSlots.model_json_schema()
     schema.setdefault("$schema", "https://json-schema.org/draft/2020-12/schema")
-    # LLM 추출 단계에서는 연락처 미기재 시 빈 문자열을 허용한다.
-    contact = schema["properties"]["shelter_contact"]
-    contact.pop("minLength", None)
-    contact.pop("pattern", None)
-    contact["description"] = (
+    # LLM 추출 단계에서는 미기재 값을 빈 문자열로 허용한다.
+    for field_name in ("breed", "rescue_region", "shelter_contact"):
+        prop = schema["properties"][field_name]
+        prop.pop("minLength", None)
+        prop.pop("pattern", None)
+    schema["properties"]["shelter_contact"]["description"] = (
         "보호소 연락처. 텍스트에 없으면 빈 문자열('')을 반환한다."
+    )
+    schema["properties"]["breed"]["description"] = (
+        "품종. 텍스트에 없으면 빈 문자열('')을 반환한다."
+    )
+    schema["properties"]["rescue_region"]["description"] = (
+        "구조 지역. 텍스트에 없으면 빈 문자열('')을 반환한다."
     )
     return schema
 
 
 def _normalize_llm_payload(payload: dict[str, Any], reference_date: date) -> dict[str, Any]:
-    """LLM JSON을 AdoptionNoticeSlots 검증 가능한 형태로 정규화한다."""
+    """
+    LLM JSON을 AdoptionNoticeSlots 검증 가능한 형태로 정규화한다.
+
+    필수 필드가 비어 있어도 Pydantic 검증이 깨지지 않도록 placeholder를 채운다.
+    이후 detect_missing_slots가 해당 필드를 missing_slots에 넣는다.
+    """
     normalized = dict(payload)
+
+    breed = str(normalized.get("breed") or "").strip()
+    normalized["breed"] = breed if breed else "미상"
+
+    region = str(normalized.get("rescue_region") or "").strip()
+    normalized["rescue_region"] = region if region else "미상"
+
+    age = normalized.get("estimated_age")
+    if not isinstance(age, dict) or age.get("value") is None:
+        normalized["estimated_age"] = {"value": 0, "unit": "년"}
+    else:
+        unit = str(age.get("unit") or "년").strip() or "년"
+        try:
+            value = float(age.get("value", 0))
+        except (TypeError, ValueError):
+            value = 0.0
+        normalized["estimated_age"] = {"value": max(value, 0.0), "unit": unit}
+
+    sex = str(normalized.get("sex") or "").strip()
+    if sex not in {"수컷", "암컷", "미상"}:
+        normalized["sex"] = "미상"
+
+    if normalized.get("is_neutered") is None:
+        normalized["is_neutered"] = False
+
+    try:
+        weight = float(normalized.get("weight_kg", 0) or 0)
+    except (TypeError, ValueError):
+        weight = 0.0
+    normalized["weight_kg"] = max(weight, 0.0)
 
     contact = str(normalized.get("shelter_contact", "")).strip()
     if not contact or len(contact) < 7:
@@ -161,6 +205,9 @@ def _normalize_llm_payload(payload: dict[str, Any], reference_date: date) -> dic
     rescue_date = normalized.get("rescue_date")
     if not rescue_date:
         normalized["rescue_date"] = reference_date.isoformat()
+
+    if normalized.get("health_conditions") is None:
+        normalized["health_conditions"] = []
 
     return normalized
 
@@ -179,7 +226,7 @@ def _correction_response_schema() -> dict[str, Any]:
 
 
 class SlotExtractor:
-    """Vertex AI Gemini 2.5 Flash 슬롯 추출기."""
+    """Vertex AI Gemini 슬롯 추출기."""
 
     def __init__(
         self,
@@ -189,7 +236,7 @@ class SlotExtractor:
         vocab_path: Path | None = None,
     ) -> None:
         load_dotenv(ROOT / ".env")
-        self.model = model or os.environ.get("VERTEX_MODEL", DEFAULT_MODEL)
+        self.model = resolve_model_name(role="slot", model=model)
         self.vocab = load_domain_vocab(vocab_path)
         self._client = client
 
@@ -298,10 +345,12 @@ class SlotExtractor:
             f"기준일: {ref_date.isoformat()} (상대 날짜 '어제', '그제' 등은 이 날짜 기준)\n\n"
             "규칙:\n"
             "- 텍스트에 명시되지 않은 값은 추측하지 마세요.\n"
+            "- 품종 미언급 시 breed는 빈 문자열('')입니다.\n"
             "- 성별 미언급 시 sex는 '미상'입니다.\n"
             "- 중성화 미언급 시 is_neutered는 false로 두되, "
             "missing_slots 판별을 위해 텍스트에 없는 정보는 임의로 채우지 마세요.\n"
             "- 체중 미언급 시 weight_kg는 0입니다.\n"
+            "- 구조 지역 미언급 시 rescue_region은 빈 문자열('')입니다.\n"
             "- 구조 일자 미언급 시 rescue_date는 기준일을 사용합니다.\n"
             "- 연락처 미언급 시 shelter_contact는 빈 문자열('')입니다.\n"
             "- health_conditions는 확인된 질환만 포함하고, 없으면 빈 배열입니다.\n\n"

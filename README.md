@@ -48,7 +48,8 @@ GOOGLE_APPLICATION_CREDENTIALS=./gcp_key.json
 | `GCP_PROJECT_ID` | 필수 | GCP 프로젝트 ID |
 | `GOOGLE_APPLICATION_CREDENTIALS` | 필수 | 서비스 계정 키 경로 |
 | `GCP_LOCATION` | 선택 | Vertex AI 리전 (기본: `us-central1`) |
-| `VERTEX_MODEL` | 선택 | Gemini 모델 (기본: `gemini-2.5-flash`) |
+| `MODEL_TIER` | 선택 | `flash`/`pro`(전 역할 동일) 또는 `auto`(역할별 기본, 권장) |
+| `VERTEX_MODEL` | 선택 | 레거시. `MODEL_TIER=flash\|pro`가 우선 |
 | `SESSION_TTL_SECONDS` | 선택 | 파이프라인 세션 TTL (기본: `3600`) |
 
 ## API 서버 실행
@@ -82,6 +83,11 @@ uv run python llm/pipeline.py
 
 # E2E 테스트 (Vertex AI 실연동)
 uv run python evaluation/e2e_test.py
+
+# Flash vs Pro 품질·응답시간 비교 (현실 시나리오 포함)
+uv run python evaluation/model_comparison.py --both
+uv run python evaluation/model_comparison.py --both --scenario stt_noise
+uv run python evaluation/model_comparison.py --list
 ```
 
 ## Python 라이브러리

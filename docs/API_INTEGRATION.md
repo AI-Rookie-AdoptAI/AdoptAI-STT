@@ -184,7 +184,7 @@ GET /pipeline/status/{session_id}
 - **필수**: GCP 프로젝트 + 서비스 계정 키 (`gcp_key.json`)
 - **GPU 불필요** (클라우드 API 호출)
 - 환경변수: `GCP_PROJECT_ID`, `GOOGLE_APPLICATION_CREDENTIALS`
-- 선택: `GCP_LOCATION` (기본 `us-central1`), `VERTEX_MODEL` (기본 `gemini-2.5-flash`)
+- 선택: `GCP_LOCATION` (기본 `us-central1`), `MODEL_TIER` (`flash`|`pro`|`auto`), 역할별 기본은 slot/notice=pro, askback/checker=flash
 
 ### STT (faster-whisper large-v3)
 
