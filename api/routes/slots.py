@@ -42,6 +42,6 @@ def get_example_slots() -> AdoptionNoticeSlots:
             "personality_notes": "사람을 잘 따름, 온순함",
             "rescue_region": "경남 창원시 성산구 대방동",
             "rescue_date": "2026-06-30",
-            "shelter_contact": "064-710-4805",
+            "contact_methods": [{"type": "phone", "value": "064-710-4805"}],
         }
     )

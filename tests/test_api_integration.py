@@ -31,7 +31,7 @@ SAMPLE_SLOTS = {
     "health_conditions": ["슬개골 탈구"],
     "rescue_region": "대현동",
     "rescue_date": "2026-07-13",
-    "shelter_contact": "064-710-4805",
+    "contact_methods": [{"type": "phone", "value": "064-710-4805"}],
 }
 
 SAMPLE_NOTICE = {
@@ -73,7 +73,7 @@ class TestPipelineFlow:
         extract_payload = {
             "corrected_text": "믹스견 3살 수컷 5kg",
             **SAMPLE_SLOTS,
-            "shelter_contact": "",
+            "contact_methods": [],
         }
         extract_slots_data = {k: v for k, v in extract_payload.items() if k != "corrected_text"}
 
@@ -117,9 +117,9 @@ class TestPipelineFlow:
                 raw_text="믹스견 3살",
                 corrected_text="믹스견 3살 수컷 5kg",
                 slots=AdoptionNoticeSlots.model_validate(
-                    {**SAMPLE_SLOTS, "shelter_contact": "0000000", "is_neutered": False}
+                    {**SAMPLE_SLOTS, "contact_methods": [], "is_neutered": False}
                 ),
-                missing_slots=["is_neutered", "shelter_contact"],
+                missing_slots=["is_neutered", "contact_methods"],
             )
             MockExt.return_value = ext_inst
 
@@ -155,6 +155,7 @@ class TestPipelineFlow:
                     title=SAMPLE_NOTICE["title"],
                     body=SAMPLE_NOTICE["body"],
                     info_table=SAMPLE_NOTICE["info_table"],
+                    platform="naver_cafe",
                     faithfulness=FaithfulnessResponse(passed=True),
                 ),
             ), patch(

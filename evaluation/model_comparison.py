@@ -312,7 +312,7 @@ def _print_slots(results: list[TierResult]) -> None:
         ("personality_notes", "성격"),
         ("rescue_region", "구조 지역"),
         ("rescue_date", "구조 일자"),
-        ("shelter_contact", "연락처"),
+        ("contact_methods", "연락처"),
     ]
 
     for key, label in keys:

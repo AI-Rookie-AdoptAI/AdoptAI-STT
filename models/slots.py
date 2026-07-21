@@ -21,6 +21,28 @@ class AgeUnit(StrEnum):
     DAY = "일"
 
 
+class ContactMethodType(StrEnum):
+    PHONE = "phone"
+    INSTAGRAM = "instagram"
+    KAKAO = "kakao"
+    OTHER = "other"
+
+
+class ContactMethod(BaseModel):
+    """입양 문의 방법."""
+
+    model_config = ConfigDict(json_schema_extra={"examples": [{"type": "phone", "value": "064-710-4805"}]})
+
+    type: Annotated[
+        ContactMethodType,
+        Field(description="문의 채널 유형", examples=["phone", "instagram", "kakao", "other"]),
+    ]
+    value: Annotated[
+        str,
+        Field(min_length=1, description="문의 연락처 값", examples=["064-710-4805", "adopt_ai"]),
+    ]
+
+
 class EstimatedAge(BaseModel):
     """추정 나이(숫자 + 단위)."""
 
@@ -112,11 +134,19 @@ SLOT_FIELD_META: list[SlotFieldMeta] = [
         examples=["2026-06-30"],
     ),
     SlotFieldMeta(
-        name="shelter_contact",
+        name="contact_methods",
         required=True,
-        type="string",
-        description="보호소 또는 담당 기관 연락처(전화번호)",
-        examples=["064-710-4805", "031-123-4567"],
+        type="array",
+        description=(
+            "입양 문의 방법 목록. 각 항목은 type(phone|instagram|kakao|other)과 value로 구성한다."
+        ),
+        examples=[
+            [{"type": "phone", "value": "02-1234-5678"}],
+            [
+                {"type": "phone", "value": "02-1234-5678"},
+                {"type": "kakao", "value": "adopt_ai"},
+            ],
+        ],
     ),
 ]
 
@@ -138,7 +168,7 @@ class AdoptionNoticeSlots(BaseModel):
                     "personality_notes": "사람을 잘 따름, 온순함",
                     "rescue_region": "경남 창원시 성산구 대방동",
                     "rescue_date": "2026-06-30",
-                    "shelter_contact": "064-710-4805",
+                    "contact_methods": [{"type": "phone", "value": "064-710-4805"}],
                 }
             ]
         }
@@ -175,14 +205,20 @@ class AdoptionNoticeSlots(BaseModel):
         date,
         Field(description="구조(발견) 일자(ISO 8601, YYYY-MM-DD)", examples=["2026-06-30"]),
     ]
-    shelter_contact: Annotated[
-        str,
+    contact_methods: Annotated[
+        list[ContactMethod],
         Field(
-            min_length=7,
-            max_length=20,
-            pattern=r"^[0-9\-+()\s]{7,20}$",
-            description="보호소 또는 담당 기관 연락처(전화번호)",
-            examples=["064-710-4805", "031-123-4567"],
+            default_factory=list,
+            description=(
+                "입양 문의 방법 목록. type은 phone|instagram|kakao|other, value는 연락처 값."
+            ),
+            examples=[
+                [{"type": "phone", "value": "02-1234-5678"}],
+                [
+                    {"type": "phone", "value": "02-1234-5678"},
+                    {"type": "kakao", "value": "adopt_ai"},
+                ],
+            ],
         ),
     ]
 

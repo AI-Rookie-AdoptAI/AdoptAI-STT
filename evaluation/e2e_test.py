@@ -30,7 +30,7 @@ STT_TEXT = (
 
 DEMO_ANSWERS: dict[str, str] = {
     "is_neutered": "중성화 안 했어요",
-    "shelter_contact": "064-710-4805",
+    "contact_methods": "064-710-4805",
 }
 
 REFERENCE_DATE = date(2026, 7, 14)

@@ -33,7 +33,7 @@ def _make_slots(**overrides) -> AdoptionNoticeSlots:
         "weight_kg": 5.0,
         "rescue_region": "OO동",
         "rescue_date": "2026-07-06",
-        "shelter_contact": "0000000",
+        "contact_methods": [],
     }
     base.update(overrides)
     return AdoptionNoticeSlots.model_validate(base)
@@ -67,7 +67,7 @@ SAMPLE_1_SLOTS = {
     "personality_notes": "사람 잘 따름",
     "rescue_region": "OO동",
     "rescue_date": "2026-07-06",
-    "shelter_contact": "",
+    "contact_methods": [],
 }
 
 SAMPLE_2 = (
@@ -89,7 +89,7 @@ SAMPLE_2_SLOTS = {
     "personality_notes": None,
     "rescue_region": "제주시 일도이동",
     "rescue_date": "2026-06-30",
-    "shelter_contact": "064-710-4805",
+    "contact_methods": [{"type": "phone", "value": "064-710-4805"}],
 }
 
 SAMPLE_3 = (
@@ -108,7 +108,7 @@ SAMPLE_3_SLOTS = {
     "personality_notes": None,
     "rescue_region": "경남 창원시 성산구 대방동",
     "rescue_date": "2026-07-07",
-    "shelter_contact": "",
+    "contact_methods": [],
 }
 
 
@@ -127,7 +127,7 @@ class TestDetectMissingSlots:
         )
         assert "is_neutered" in missing
         assert "rescue_region" in missing
-        assert "shelter_contact" in missing
+        assert "contact_methods" in missing
         assert "breed" not in missing
         assert "weight_kg" not in missing
 
@@ -139,7 +139,7 @@ class TestDetectMissingSlots:
             reference_date=REFERENCE_DATE,
         )
         assert "estimated_age" in missing
-        assert "shelter_contact" not in missing
+        assert "contact_methods" not in missing
         assert "is_neutered" not in missing
 
     def test_sample3_missing_weight_age_date_contact(self) -> None:
@@ -158,8 +158,19 @@ class TestDetectMissingSlots:
         assert "estimated_age" in missing
         assert "weight_kg" in missing
         assert "rescue_date" in missing
-        assert "shelter_contact" in missing
+        assert "contact_methods" in missing
         assert "rescue_region" not in missing
+
+    def test_contact_methods_present_excluded_from_missing(self) -> None:
+        slots = _make_slots(
+            contact_methods=[{"type": "phone", "value": "064-710-4805"}],
+        )
+        missing = detect_missing_slots(
+            slots,
+            "믹스견 3살 수컷 5kg 어제 OO동 구조. 연락처 064-710-4805",
+            reference_date=REFERENCE_DATE,
+        )
+        assert "contact_methods" not in missing
 
 
 class TestSlotExtractor:
@@ -170,7 +181,7 @@ class TestSlotExtractor:
                 SAMPLE_1,
                 SAMPLE_1_CORRECTED,
                 SAMPLE_1_SLOTS,
-                {"is_neutered", "rescue_region", "shelter_contact"},
+                {"is_neutered", "rescue_region", "contact_methods"},
             ),
             (
                 SAMPLE_2,
@@ -182,7 +193,7 @@ class TestSlotExtractor:
                 SAMPLE_3,
                 SAMPLE_3_CORRECTED,
                 SAMPLE_3_SLOTS,
-                {"estimated_age", "weight_kg", "rescue_date", "shelter_contact"},
+                {"estimated_age", "weight_kg", "rescue_date", "contact_methods"},
             ),
         ],
         ids=["mix_breed_dog", "korean_cat", "maltese_partial"],
@@ -238,7 +249,7 @@ class TestSlotExtractor:
             "personality_notes": None,
             "rescue_region": "",
             "rescue_date": "2026-07-20",
-            "shelter_contact": "",
+            "contact_methods": [],
         }
         client = _mock_client(
             [
@@ -261,7 +272,36 @@ class TestSlotExtractor:
         assert result.slots.rescue_region == "미상"
         assert "breed" in result.missing_slots
         assert "rescue_region" in result.missing_slots
-        assert "shelter_contact" in result.missing_slots
+        assert "contact_methods" in result.missing_slots
+
+    def test_extract_contact_methods_from_utterance(self) -> None:
+        utterance = (
+            "믹스견 3살 수컷 5kg, 중성화 안 했어요. 어제 OO동 구조. "
+            "문의는 02-1234-5678이나 카카오 adopt_ai로 주세요"
+        )
+        slots_payload = {
+            **SAMPLE_1_SLOTS,
+            "is_neutered": False,
+            "contact_methods": [
+                {"type": "phone", "value": "02-1234-5678"},
+                {"type": "kakao", "value": "adopt_ai"},
+            ],
+        }
+        client = _mock_client(
+            [
+                {"corrected_text": utterance},
+                slots_payload,
+            ]
+        )
+        extractor = SlotExtractor(client=client, model="gemini-2.5-flash")
+        result = extractor.extract_slots(utterance, reference_date=REFERENCE_DATE)
+
+        assert len(result.slots.contact_methods) == 2
+        assert result.slots.contact_methods[0].type.value == "phone"
+        assert result.slots.contact_methods[0].value == "02-1234-5678"
+        assert result.slots.contact_methods[1].type.value == "kakao"
+        assert result.slots.contact_methods[1].value == "adopt_ai"
+        assert "contact_methods" not in result.missing_slots
 
 
 class TestDomainVocab:

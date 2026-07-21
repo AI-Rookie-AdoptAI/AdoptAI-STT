@@ -85,7 +85,7 @@ use_prompt: true
   "question": "중성화 여부를 확인해 주실 수 있나요?",
   "slots": { "breed": "믹스견", ... },
   "corrected_text": "믹스견 추정 3살 수컷...",
-  "missing_slots": ["is_neutered", "shelter_contact"],
+  "missing_slots": ["is_neutered", "contact_methods"],
   "ready_for_notice": false,
   "ttl_remaining_seconds": 3600
 }
@@ -161,7 +161,7 @@ GET /pipeline/status/{session_id}
 
 `GET /slots/schema` 또는 `GET /slots/example`로 필드 구조를 확인하세요.
 
-필수 필드: `breed`, `estimated_age`, `sex`, `is_neutered`, `weight_kg`, `rescue_region`, `rescue_date`, `shelter_contact`
+필수 필드: `breed`, `estimated_age`, `sex`, `is_neutered`, `weight_kg`, `rescue_region`, `rescue_date`, `contact_methods`
 
 ---
 

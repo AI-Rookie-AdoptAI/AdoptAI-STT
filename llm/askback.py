@@ -22,7 +22,7 @@ from pydantic import ValidationError
 
 from llm.config import DEFAULT_LOCATION, VERTEX_SCOPES, resolve_model_name
 from llm.slot_extractor import detect_missing_slots
-from models.slots import AdoptionNoticeSlots, EstimatedAge, Sex
+from models.slots import AdoptionNoticeSlots, ContactMethod, EstimatedAge, Sex
 
 DEFAULT_MAX_ROUNDS = 5
 
@@ -35,7 +35,7 @@ SLOT_PRIORITY: tuple[str, ...] = (
     "is_neutered",
     "rescue_region",
     "rescue_date",
-    "shelter_contact",
+    "contact_methods",
 )
 
 SLOT_QUESTION_TEMPLATES: dict[str, str] = {
@@ -46,7 +46,10 @@ SLOT_QUESTION_TEMPLATES: dict[str, str] = {
     "weight_kg": "체중이 어떻게 되나요? (kg 단위로 말씀해 주세요)",
     "rescue_region": "구조(발견) 지역을 알려주실 수 있나요? (예: 제주시 일도이동)",
     "rescue_date": "구조(발견) 일자를 알려주실 수 있나요? (예: 2026-06-30, 어제)",
-    "shelter_contact": "보호소 또는 담당 기관 연락처를 알려주실 수 있나요?",
+    "contact_methods": (
+        "입양 문의 방법을 알려주실 수 있나요? "
+        "(전화번호, 인스타그램, 카카오톡 아이디 등)"
+    ),
 }
 
 _SLOT_UPDATE_SCHEMAS: dict[str, dict[str, Any]] = {
@@ -94,10 +97,25 @@ _SLOT_UPDATE_SCHEMAS: dict[str, dict[str, Any]] = {
         "properties": {"rescue_date": {"type": "string"}},
         "required": ["rescue_date"],
     },
-    "shelter_contact": {
+    "contact_methods": {
         "type": "object",
-        "properties": {"shelter_contact": {"type": "string"}},
-        "required": ["shelter_contact"],
+        "properties": {
+            "contact_methods": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "enum": ["phone", "instagram", "kakao", "other"],
+                        },
+                        "value": {"type": "string"},
+                    },
+                    "required": ["type", "value"],
+                },
+            }
+        },
+        "required": ["contact_methods"],
     },
 }
 
@@ -249,6 +267,11 @@ class AskBackEngine:
             data["sex"] = Sex(parsed["sex"]).value
         elif slot_name == "rescue_date":
             data["rescue_date"] = parsed["rescue_date"]
+        elif slot_name == "contact_methods":
+            data["contact_methods"] = [
+                ContactMethod.model_validate(item).model_dump(mode="json")
+                for item in parsed["contact_methods"]
+            ]
         else:
             data[slot_name] = parsed[slot_name]
 

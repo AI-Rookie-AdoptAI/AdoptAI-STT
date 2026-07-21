@@ -35,10 +35,6 @@ _AMBIGUOUS_REGION_PATTERN = re.compile(
     r"OO|XX|\?\?\?|미상|불명|미확인|알\s*수\s*없",
     re.IGNORECASE,
 )
-_PLACEHOLDER_CONTACT_PATTERN = re.compile(
-    r"^0+$|xxx|XXX|미상|불명|없음|미확인|모름",
-    re.IGNORECASE,
-)
 _NEUTER_MENTION_PATTERN = re.compile(r"중성화")
 _TEMPORAL_MENTION_PATTERN = re.compile(
     r"어제|그제|오늘|엊그제|"
@@ -127,13 +123,8 @@ def detect_missing_slots(
     if not _TEMPORAL_MENTION_PATTERN.search(source_text):
         missing.append("rescue_date")
 
-    contact = slots.shelter_contact.strip()
-    if (
-        not contact
-        or len(contact) < 7
-        or _PLACEHOLDER_CONTACT_PATTERN.search(contact)
-    ):
-        missing.append("shelter_contact")
+    if not slots.contact_methods:
+        missing.append("contact_methods")
 
     return missing
 
@@ -143,18 +134,20 @@ def _slot_response_schema() -> dict[str, Any]:
     schema = AdoptionNoticeSlots.model_json_schema()
     schema.setdefault("$schema", "https://json-schema.org/draft/2020-12/schema")
     # LLM 추출 단계에서는 미기재 값을 빈 문자열로 허용한다.
-    for field_name in ("breed", "rescue_region", "shelter_contact"):
+    for field_name in ("breed", "rescue_region"):
         prop = schema["properties"][field_name]
         prop.pop("minLength", None)
         prop.pop("pattern", None)
-    schema["properties"]["shelter_contact"]["description"] = (
-        "보호소 연락처. 텍스트에 없으면 빈 문자열('')을 반환한다."
-    )
     schema["properties"]["breed"]["description"] = (
         "품종. 텍스트에 없으면 빈 문자열('')을 반환한다."
     )
     schema["properties"]["rescue_region"]["description"] = (
         "구조 지역. 텍스트에 없으면 빈 문자열('')을 반환한다."
+    )
+    schema["properties"]["contact_methods"]["description"] = (
+        "입양 문의 방법 목록. 전화번호·인스타그램·카카오톡 등이 언급되면 "
+        "{type: phone|instagram|kakao|other, value: 문자열} 형태로 담는다. "
+        "미언급 시 빈 배열([])을 반환한다."
     )
     return schema
 
@@ -198,16 +191,29 @@ def _normalize_llm_payload(payload: dict[str, Any], reference_date: date) -> dic
         weight = 0.0
     normalized["weight_kg"] = max(weight, 0.0)
 
-    contact = str(normalized.get("shelter_contact", "")).strip()
-    if not contact or len(contact) < 7:
-        normalized["shelter_contact"] = "0000000"
-
     rescue_date = normalized.get("rescue_date")
     if not rescue_date:
         normalized["rescue_date"] = reference_date.isoformat()
 
     if normalized.get("health_conditions") is None:
         normalized["health_conditions"] = []
+
+    methods = normalized.get("contact_methods")
+    if not isinstance(methods, list):
+        normalized["contact_methods"] = []
+    else:
+        cleaned: list[dict[str, str]] = []
+        for item in methods:
+            if not isinstance(item, dict):
+                continue
+            value = str(item.get("value") or "").strip()
+            if not value:
+                continue
+            method_type = str(item.get("type") or "other").strip()
+            if method_type not in {"phone", "instagram", "kakao", "other"}:
+                method_type = "other"
+            cleaned.append({"type": method_type, "value": value})
+        normalized["contact_methods"] = cleaned
 
     return normalized
 
@@ -352,7 +358,12 @@ class SlotExtractor:
             "- 체중 미언급 시 weight_kg는 0입니다.\n"
             "- 구조 지역 미언급 시 rescue_region은 빈 문자열('')입니다.\n"
             "- 구조 일자 미언급 시 rescue_date는 기준일을 사용합니다.\n"
-            "- 연락처 미언급 시 shelter_contact는 빈 문자열('')입니다.\n"
+            "- 전화번호, 인스타그램 아이디, 카카오톡 아이디 등 입양 문의 방법이 언급되면 "
+            "contact_methods 리스트에 {type, value} 형태로 담으세요.\n"
+            "  - type: phone(전화), instagram(인스타), kakao(카카오톡), other(기타)\n"
+            "  - 예: '연락처 064-710-4805, 카카오 adopt_ai' → "
+            '[{"type":"phone","value":"064-710-4805"},{"type":"kakao","value":"adopt_ai"}]\n'
+            "- 문의 방법 미언급 시 contact_methods는 빈 배열([])입니다.\n"
             "- health_conditions는 확인된 질환만 포함하고, 없으면 빈 배열입니다.\n\n"
             f"슬롯 필드:\n{field_descriptions}"
         )

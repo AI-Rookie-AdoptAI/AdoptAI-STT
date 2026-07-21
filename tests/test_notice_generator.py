@@ -22,8 +22,13 @@ from llm.faithfulness_checker import (
     extract_notice_sentences,
     should_flag_sentence,
 )
-from llm.notice_generator import GeneratedNotice, NoticeGenerator, generate_notice
-from models.slots import AdoptionNoticeSlots
+from llm.notice_generator import (
+    GeneratedNotice,
+    NoticeGenerator,
+    format_contact_methods,
+    generate_notice,
+)
+from models.slots import AdoptionNoticeSlots, ContactMethod
 
 SAMPLE_NOTICE_PAYLOAD = {
     "title": "말티즈 수컷 입양 공고",
@@ -60,7 +65,7 @@ def _make_slots(**overrides) -> AdoptionNoticeSlots:
         "personality_notes": "사람을 잘 따름, 온순함",
         "rescue_region": "경남 창원시 성산구 대방동",
         "rescue_date": "2026-06-30",
-        "shelter_contact": "064-710-4805",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}],
     }
     base.update(overrides)
     return AdoptionNoticeSlots.model_validate(base)
@@ -74,11 +79,12 @@ def _mock_vertex_client(responses: list[dict]) -> MagicMock:
     return client
 
 
-def _make_notice() -> GeneratedNotice:
+def _make_notice(platform: str = "naver_cafe") -> GeneratedNotice:
     return GeneratedNotice(
         title=SAMPLE_NOTICE_PAYLOAD["title"],
         body=SAMPLE_NOTICE_PAYLOAD["body"],
         info_table=dict(SAMPLE_NOTICE_PAYLOAD["info_table"]),
+        platform=platform,
     )
 
 
@@ -88,13 +94,54 @@ class TestNoticeGenerator:
         client = _mock_vertex_client([SAMPLE_NOTICE_PAYLOAD])
         generator = NoticeGenerator(client=client)
 
-        notice = generate_notice(slots, generator=generator)
+        notice = generate_notice(slots, "naver_cafe", generator=generator)
 
         assert notice.title == SAMPLE_NOTICE_PAYLOAD["title"]
+        assert notice.platform == "naver_cafe"
         assert "말티즈" in notice.body
         assert notice.info_table["품종"] == "말티즈"
-        assert notice.info_table["연락처"] == "064-710-4805"
+        assert notice.info_table["연락처"] == format_contact_methods(slots.contact_methods)
         client.models.generate_content.assert_called_once()
+
+    def test_format_contact_methods_combines_multiple_channels(self) -> None:
+        methods = [
+            ContactMethod(type="phone", value="02-1234-5678"),
+            ContactMethod(type="kakao", value="adopt_ai"),
+        ]
+        assert format_contact_methods(methods) == "02-1234-5678 / 카카오톡 adopt_ai"
+
+    def test_format_contact_methods_empty_returns_placeholder(self) -> None:
+        assert format_contact_methods([]) == "정보 없음"
+
+    def test_generate_info_table_contact_overrides_llm_output(self) -> None:
+        slots = _make_slots(
+            contact_methods=[
+                {"type": "phone", "value": "02-1234-5678"},
+                {"type": "kakao", "value": "adopt_ai"},
+            ]
+        )
+        payload = dict(SAMPLE_NOTICE_PAYLOAD)
+        payload["info_table"] = dict(payload["info_table"])
+        payload["info_table"]["연락처"] = "LLM이 만든 잘못된 연락처"
+        client = _mock_vertex_client([payload])
+        generator = NoticeGenerator(client=client)
+
+        notice = generate_notice(slots, "naver_cafe", generator=generator)
+
+        assert notice.info_table["연락처"] == "02-1234-5678 / 카카오톡 adopt_ai"
+
+    def test_generate_all_platforms(self) -> None:
+        slots = _make_slots()
+        client = _mock_vertex_client(
+            [SAMPLE_NOTICE_PAYLOAD, SAMPLE_NOTICE_PAYLOAD, SAMPLE_NOTICE_PAYLOAD]
+        )
+        generator = NoticeGenerator(client=client)
+
+        notices = generator.generate_all(slots)
+
+        assert set(notices.keys()) == {"instagram", "daangn", "naver_cafe"}
+        assert all(n.platform == p for p, n in notices.items())
+        assert client.models.generate_content.call_count == 3
 
     def test_extract_notice_sentences_includes_title_and_body(self) -> None:
         notice = _make_notice()
@@ -142,6 +189,7 @@ class TestFaithfulnessChecker:
             title="믹스견 입양 공고",
             body=sentence,
             info_table=_make_notice().info_table,
+            platform="naver_cafe",
         )
         nli_payload = {
             "results": [
@@ -173,6 +221,7 @@ class TestFaithfulnessChecker:
             title="말티즈 수컷 입양 공고",
             body="활발하고 장난기 많은 말티즈입니다.",
             info_table=_make_notice().info_table,
+            platform="naver_cafe",
         )
         sentences = extract_notice_sentences(notice)
         nli_payload = {

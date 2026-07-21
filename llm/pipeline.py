@@ -175,7 +175,7 @@ def _demo() -> int:
     demo_answers = {
         "is_neutered": "중성화 안 했어요",
         "rescue_region": "서울 강남구 역삼동에서 구조했습니다",
-        "shelter_contact": "064-710-4805",
+        "contact_methods": "064-710-4805",
     }
 
     def demo_get_answer(slot_name: str, question: str) -> str:

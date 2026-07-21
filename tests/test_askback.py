@@ -39,7 +39,7 @@ def _make_slots(**overrides) -> AdoptionNoticeSlots:
         "weight_kg": 5.0,
         "rescue_region": "OO동",
         "rescue_date": "2026-07-06",
-        "shelter_contact": "0000000",
+        "contact_methods": [],
     }
     base.update(overrides)
     return AdoptionNoticeSlots.model_validate(base)
@@ -61,7 +61,7 @@ class TestQuestionGeneration:
             ("is_neutered", "중성화"),
             ("weight_kg", "체중"),
             ("rescue_region", "구조"),
-            ("shelter_contact", "연락처"),
+            ("contact_methods", "문의"),
         ],
     )
     def test_generate_question_per_slot(self, slot_name: str, expected_fragment: str) -> None:
@@ -70,16 +70,16 @@ class TestQuestionGeneration:
         assert slot_name in SLOT_QUESTION_TEMPLATES
 
     def test_pick_next_slot_follows_priority(self) -> None:
-        missing = ["shelter_contact", "breed", "weight_kg", "is_neutered"]
+        missing = ["contact_methods", "breed", "weight_kg", "is_neutered"]
         assert pick_next_slot(missing) == "breed"
 
-        remaining = ["shelter_contact", "weight_kg", "is_neutered"]
+        remaining = ["contact_methods", "weight_kg", "is_neutered"]
         assert pick_next_slot(remaining) == "weight_kg"
 
     def test_generate_questions_ordered_by_priority(self) -> None:
-        missing = ["shelter_contact", "breed", "is_neutered"]
+        missing = ["contact_methods", "breed", "is_neutered"]
         ordered = generate_questions(missing)
-        assert [name for name, _ in ordered] == ["breed", "is_neutered", "shelter_contact"]
+        assert [name for name, _ in ordered] == ["breed", "is_neutered", "contact_methods"]
         assert ordered[0][1] == SLOT_QUESTION_TEMPLATES["breed"]
 
     def test_pick_next_slot_returns_none_when_empty(self) -> None:
@@ -95,7 +95,7 @@ class TestAskBackLoop:
     def test_max_rounds_stops_with_remaining_missing(self) -> None:
         slots = _make_slots()
         source = "믹스견 3살 수컷 5kg 어제 OO동 구조"
-        missing = ["is_neutered", "rescue_region", "shelter_contact"]
+        missing = ["is_neutered", "rescue_region", "contact_methods"]
         answers = iter(
             [
                 "중성화 안 했어요",
@@ -109,7 +109,7 @@ class TestAskBackLoop:
         parse_responses = [
             {"is_neutered": False},
             {"rescue_region": "서울 강남구 역삼동"},
-            {"shelter_contact": "064-111-2222"},
+            {"contact_methods": [{"type": "phone", "value": "064-111-2222"}]},
             {"is_neutered": False},
             {"rescue_region": "서울 강남구 역삼동"},
         ]
@@ -134,22 +134,22 @@ class TestAskBackLoop:
         assert result.missing_slots  # 아직 남아 있음
 
     def test_completes_when_all_slots_filled(self) -> None:
-        slots = _make_slots(is_neutered=False, shelter_contact="0000000")
+        slots = _make_slots(is_neutered=False)
         source = "믹스견 3살 수컷 5kg 어제 OO동 구조"
-        missing = ["is_neutered", "rescue_region", "shelter_contact"]
+        missing = ["is_neutered", "rescue_region", "contact_methods"]
 
         client = _mock_vertex_client(
             [
                 {"is_neutered": False},
                 {"rescue_region": "서울 강남구 역삼동"},
-                {"shelter_contact": "064-710-4805"},
+                {"contact_methods": [{"type": "phone", "value": "064-710-4805"}]},
             ]
         )
         engine = AskBackEngine(client=client)
         answers = {
             "is_neutered": "중성화 안 했어요",
             "rescue_region": "서울 강남구 역삼동",
-            "shelter_contact": "064-710-4805",
+            "contact_methods": "064-710-4805",
         }
 
         result = engine.run_askback_loop(
@@ -165,22 +165,24 @@ class TestAskBackLoop:
         assert result.stopped_reason == "all_filled"
         assert result.missing_slots == []
         assert result.slots.rescue_region == "서울 강남구 역삼동"
-        assert result.slots.shelter_contact == "064-710-4805"
+        assert result.slots.contact_methods[0].value == "064-710-4805"
 
     def test_update_slots_merges_answer(self) -> None:
-        slots = _make_slots(shelter_contact="0000000")
-        client = _mock_vertex_client([{"shelter_contact": "064-710-4805"}])
+        slots = _make_slots()
+        client = _mock_vertex_client(
+            [{"contact_methods": [{"type": "phone", "value": "064-710-4805"}]}]
+        )
         engine = AskBackEngine(client=client)
 
         updated, source = engine.update_slots(
             slots,
-            "shelter_contact",
+            "contact_methods",
             "064-710-4805",
             "믹스견 3살",
             reference_date=REFERENCE_DATE,
         )
 
-        assert updated.shelter_contact == "064-710-4805"
+        assert updated.contact_methods[0].value == "064-710-4805"
         assert "064-710-4805" in source
 
 
@@ -197,7 +199,7 @@ class TestPipeline:
             "personality_notes": "사람 잘 따름",
             "rescue_region": "OO동",
             "rescue_date": "2026-07-06",
-            "shelter_contact": "",
+            "contact_methods": [],
         }
         extract_client = _mock_vertex_client(
             [
@@ -209,7 +211,7 @@ class TestPipeline:
             [
                 {"is_neutered": False},
                 {"rescue_region": "서울 강남구 역삼동"},
-                {"shelter_contact": "064-710-4805"},
+                {"contact_methods": [{"type": "phone", "value": "064-710-4805"}]},
             ]
         )
         extractor = SlotExtractor(client=extract_client)
@@ -217,7 +219,7 @@ class TestPipeline:
         answers = {
             "is_neutered": "중성화 안 했어요",
             "rescue_region": "서울 강남구 역삼동",
-            "shelter_contact": "064-710-4805",
+            "contact_methods": "064-710-4805",
         }
 
         result = run_pipeline(
@@ -245,7 +247,7 @@ class TestPipeline:
                     "weight_kg": 5.0,
                     "rescue_region": "OO동",
                     "rescue_date": "2026-07-06",
-                    "shelter_contact": "",
+                    "contact_methods": [],
                 },
             ]
         )

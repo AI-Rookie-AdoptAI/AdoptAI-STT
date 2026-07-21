@@ -12,7 +12,7 @@
     "weight_kg",
     "rescue_region",
     "rescue_date",
-    "shelter_contact"
+    "contact_methods"
   ],
   "properties": {
     "breed": {
@@ -125,11 +125,30 @@
       "examples": ["2026-06-30", "2026-01-15"],
       "x-required": true
     },
-    "shelter_contact": {
-      "type": "string",
-      "description": "보호소 또는 담당 기관 연락처(전화번호)",
-      "pattern": "^[0-9\\-+()\\s]{7,20}$",
-      "examples": ["064-710-4805", "031-123-4567", "02-1234-5678"],
+    "contact_methods": {
+      "type": "array",
+      "description": "입양 문의 방법 목록. type은 phone|instagram|kakao|other, value는 연락처 값.",
+      "items": {
+        "type": "object",
+        "required": ["type", "value"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["phone", "instagram", "kakao", "other"]
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "examples": [
+        [{"type": "phone", "value": "064-710-4805"}],
+        [
+          {"type": "phone", "value": "02-1234-5678"},
+          {"type": "kakao", "value": "adopt_ai"}
+        ]
+      ],
       "x-required": true
     }
   },
@@ -143,7 +162,7 @@
       "weight_kg",
       "rescue_region",
       "rescue_date",
-      "shelter_contact"
+      "contact_methods"
     ],
     "optional": [
       "appearance",

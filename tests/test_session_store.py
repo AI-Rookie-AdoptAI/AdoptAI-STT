@@ -26,7 +26,7 @@ def _make_slots() -> AdoptionNoticeSlots:
             "weight_kg": 5.0,
             "rescue_region": "대현동",
             "rescue_date": "2026-07-13",
-            "shelter_contact": "064-710-4805",
+            "contact_methods": [{"type": "phone", "value": "064-710-4805"}],
         }
     )
 
@@ -76,7 +76,7 @@ class TestSessionStore:
             raw_text="test",
             corrected_text="test",
             slots=_make_slots(),
-            missing_slots=["shelter_contact"],
+            missing_slots=["contact_methods"],
             pending_slot=None,
             reference_date=date(2026, 7, 14),
         )

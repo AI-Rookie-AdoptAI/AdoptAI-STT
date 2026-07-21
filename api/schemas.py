@@ -22,7 +22,12 @@ class NoticeResponse(BaseModel):
     title: str
     body: str
     info_table: dict[str, str]
+    platform: str
     faithfulness: FaithfulnessResponse
+
+
+class NoticeAllResponse(BaseModel):
+    notices: dict[str, NoticeResponse]
 
 
 class PipelineResponse(BaseModel):
