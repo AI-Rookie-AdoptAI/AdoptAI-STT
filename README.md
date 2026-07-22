@@ -107,6 +107,10 @@ GOOGLE_APPLICATION_CREDENTIALS=./gcp_key.json
 | `MODEL_TIER` | 선택 | `flash`/`pro`(전 역할 동일) 또는 `auto`(역할별 기본, 권장) |
 | `VERTEX_MODEL` | 선택 | 레거시. `MODEL_TIER=flash\|pro`가 우선 |
 | `SESSION_TTL_SECONDS` | 선택 | 파이프라인 세션 TTL (기본: `3600`) |
+| `MAX_AUDIO_UPLOAD_BYTES` | 선택 | 최대 오디오 업로드 크기 (기본: 25MB) |
+| `STT_INTERNAL_API_KEY` | 운영 권장 | BE→STT 내부 요청 인증키 |
+| `REDIS_URL` | 운영 권장 | 공유 세션 저장소 URL (예: `redis://redis:6379/0`) |
+| `STT_REDIS_KEY_PREFIX` | 선택 | Redis 세션 키 prefix (기본: `adoptai:stt:session:`) |
 
 ## API 서버 실행
 
@@ -158,15 +162,15 @@ uv run python evaluation/model_comparison.py --list
 ## Python 라이브러리
 
 ```python
-from datetime import date
 from llm.pipeline import run_full_pipeline
 from llm.notice_generator import generate_all_notices, generate_notice
 from models.slots import AdoptionNoticeSlots
+from time_utils import korea_today
 
 # 전체 파이프라인 (슬롯 → 재질의 → 공고 → Faithfulness)
 result = run_full_pipeline(
     "믹스견 추정 3살 수컷, 5kg, 슬개골 탈구 2기. 어제 OO동 구조",
-    reference_date=date.today(),
+    reference_date=korea_today(),
     get_answer=lambda slot, q: (
         "중성화 안 했어요" if slot == "is_neutered"
         else "064-710-4805" if slot == "contact_methods"

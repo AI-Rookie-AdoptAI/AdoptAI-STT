@@ -69,6 +69,24 @@ def _clear_sessions() -> None:
 
 
 class TestPipelineFlow:
+    def test_complete_rejects_missing_required_slots(self) -> None:
+        session = pipeline_sessions.create(
+            raw_text="믹스견을 구조했어요",
+            corrected_text="믹스견을 구조했어요",
+            slots=AdoptionNoticeSlots.model_validate(SAMPLE_SLOTS),
+            missing_slots=["contact_methods"],
+            pending_slot=None,
+            reference_date=date(2026, 7, 22),
+        )
+
+        response = client.post(
+            "/pipeline/complete",
+            json={"session_id": session.session_id},
+        )
+
+        assert response.status_code == 409
+        assert "contact_methods" in response.json()["detail"]
+
     def test_start_answer_complete_flow(self) -> None:
         extract_payload = {
             "corrected_text": "믹스견 3살 수컷 5kg",
@@ -195,6 +213,29 @@ class TestPipelineFlow:
 
 
 class TestSttEndpoint:
+    def test_empty_audio_returns_400(self) -> None:
+        resp = client.post(
+            "/stt/transcribe",
+            files={"file": ("empty.wav", b"", "audio/wav")},
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "빈 파일입니다."
+
+    def test_invalid_audio_mime_returns_415(self) -> None:
+        resp = client.post(
+            "/stt/transcribe",
+            files={"file": ("fake.wav", b"not audio", "text/plain")},
+        )
+        assert resp.status_code == 415
+
+    def test_oversized_audio_returns_413(self) -> None:
+        with patch("api.routes.stt._MAX_AUDIO_BYTES", 3):
+            resp = client.post(
+                "/stt/transcribe",
+                files={"file": ("large.wav", b"four", "audio/wav")},
+            )
+        assert resp.status_code == 413
+
     def test_transcribe_and_start(self, tmp_path: Path) -> None:
         audio = tmp_path / "test.wav"
         audio.write_bytes(b"fake")
@@ -209,6 +250,7 @@ class TestSttEndpoint:
                 slots=AdoptionNoticeSlots.model_validate(SAMPLE_SLOTS),
                 corrected_text="믹스견 3살 수컷",
                 missing_slots=["is_neutered"],
+                pending_slot="is_neutered",
                 ready_for_notice=False,
                 ttl_remaining_seconds=3600,
             )

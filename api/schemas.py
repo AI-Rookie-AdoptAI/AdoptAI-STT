@@ -37,6 +37,7 @@ class PipelineResponse(BaseModel):
     slots: AdoptionNoticeSlots
     corrected_text: str
     missing_slots: list[str] = Field(default_factory=list)
+    pending_slot: str | None = None
     ready_for_notice: bool = False
     ttl_remaining_seconds: int = 0
 
@@ -70,5 +71,6 @@ class SttTranscribeAndStartResponse(SttTranscribeResponse):
     slots: AdoptionNoticeSlots
     corrected_text: str
     missing_slots: list[str] = Field(default_factory=list)
+    pending_slot: str | None = None
     ready_for_notice: bool = False
     ttl_remaining_seconds: int = 0

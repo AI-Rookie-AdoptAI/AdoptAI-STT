@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import tempfile
+import logging
+import os
 from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from starlette.concurrency import run_in_threadpool
 
 from api.routes.pipeline import start_pipeline_from_text
 from api.schemas import SttTranscribeAndStartResponse, SttTranscribeResponse
@@ -14,6 +17,13 @@ from stt.transcribe import transcribe
 router = APIRouter(prefix="/stt", tags=["stt"])
 
 _AUDIO_EXTENSIONS = {".m4a", ".mp3", ".wav", ".flac", ".ogg", ".webm", ".mp4", ".mpeg", ".mpga"}
+_AUDIO_CONTENT_TYPES = {
+    "audio/mp4", "audio/mpeg", "audio/ogg", "audio/wav", "audio/x-wav",
+    "audio/flac", "audio/webm", "video/mp4", "video/webm",
+}
+_MAX_AUDIO_BYTES = int(os.environ.get("MAX_AUDIO_UPLOAD_BYTES", str(25 * 1024 * 1024)))
+_UPLOAD_CHUNK_BYTES = 1024 * 1024
+logger = logging.getLogger(__name__)
 
 
 def _validate_audio_filename(filename: str | None) -> str:
@@ -28,6 +38,37 @@ def _validate_audio_filename(filename: str | None) -> str:
     return suffix
 
 
+def _validate_audio_content_type(content_type: str | None) -> None:
+    if content_type and content_type.lower() not in _AUDIO_CONTENT_TYPES:
+        raise HTTPException(status_code=415, detail="지원하지 않는 오디오 MIME 형식입니다.")
+
+
+async def _save_upload(file: UploadFile, suffix: str) -> Path:
+    """업로드를 크기 제한을 적용해 임시 파일로 스트리밍한다."""
+    total = 0
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+            tmp_path = Path(tmp.name)
+            while chunk := await file.read(_UPLOAD_CHUNK_BYTES):
+                total += len(chunk)
+                if total > _MAX_AUDIO_BYTES:
+                    raise HTTPException(
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        detail=f"오디오 파일은 최대 {_MAX_AUDIO_BYTES // (1024 * 1024)}MB까지 업로드할 수 있습니다.",
+                    )
+                tmp.write(chunk)
+        if total == 0:
+            raise HTTPException(status_code=400, detail="빈 파일입니다.")
+        return tmp_path
+    except Exception:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+        raise
+    finally:
+        await file.close()
+
+
 @router.post("/transcribe", response_model=SttTranscribeResponse)
 async def transcribe_audio(
     file: UploadFile = File(..., description="음성 파일 (m4a, mp3, wav 등)"),
@@ -35,24 +76,23 @@ async def transcribe_audio(
 ) -> SttTranscribeResponse:
     """음성 파일을 STT로 전사한다."""
     suffix = _validate_audio_filename(file.filename)
+    _validate_audio_content_type(file.content_type)
+    tmp_path: Path | None = None
 
     try:
-        contents = await file.read()
-        if not contents:
-            raise HTTPException(status_code=400, detail="빈 파일입니다.")
-
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-            tmp.write(contents)
-            tmp_path = Path(tmp.name)
-
-        try:
-            stt_text = transcribe(tmp_path, use_prompt=use_prompt)
-        finally:
-            tmp_path.unlink(missing_ok=True)
+        tmp_path = await _save_upload(file, suffix)
+        stt_text = await run_in_threadpool(transcribe, tmp_path, use_prompt=use_prompt)
+    except HTTPException:
+        raise
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        logger.warning("STT input file not found", exc_info=exc)
+        raise HTTPException(status_code=400, detail="업로드한 오디오 파일을 처리할 수 없습니다.") from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"STT 처리 실패: {exc}") from exc
+        logger.exception("STT processing failed")
+        raise HTTPException(status_code=500, detail="STT 처리에 실패했습니다.") from exc
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
 
     if not stt_text.strip():
         raise HTTPException(status_code=422, detail="전사 결과가 비어 있습니다.")
@@ -69,7 +109,10 @@ async def transcribe_and_start(
     transcribe_result = await transcribe_audio(file=file, use_prompt=use_prompt)
 
     try:
-        pipeline_result = start_pipeline_from_text(transcribe_result.stt_text)
+        pipeline_result = await run_in_threadpool(
+            start_pipeline_from_text,
+            transcribe_result.stt_text,
+        )
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
@@ -82,6 +125,7 @@ async def transcribe_and_start(
         slots=pipeline_result.slots,
         corrected_text=pipeline_result.corrected_text,
         missing_slots=pipeline_result.missing_slots,
+        pending_slot=pipeline_result.pending_slot,
         ready_for_notice=pipeline_result.ready_for_notice,
         ttl_remaining_seconds=pipeline_result.ttl_remaining_seconds,
     )

@@ -68,7 +68,7 @@ class TestSessionStore:
 
         assert store.get(session.session_id) is None
 
-    def test_ready_for_notice_when_no_pending(self) -> None:
+    def test_not_ready_for_notice_while_required_slots_are_missing(self) -> None:
         from datetime import date
 
         store = SessionStore(ttl_seconds=60)
@@ -80,4 +80,7 @@ class TestSessionStore:
             pending_slot=None,
             reference_date=date(2026, 7, 14),
         )
+        assert session.ready_for_notice is False
+
+        session.missing_slots = []
         assert session.ready_for_notice is True

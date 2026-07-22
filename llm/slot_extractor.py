@@ -28,6 +28,7 @@ from llm.config import (
     resolve_model_name,
 )
 from models.slots import AdoptionNoticeSlots, Sex, SLOT_FIELD_META
+from time_utils import korea_today
 
 DEFAULT_VOCAB_PATH = ROOT / "domain_vocab.json"
 
@@ -160,6 +161,12 @@ def _normalize_llm_payload(payload: dict[str, Any], reference_date: date) -> dic
     이후 detect_missing_slots가 해당 필드를 missing_slots에 넣는다.
     """
     normalized = dict(payload)
+
+    name = str(normalized.get("name") or "").strip()
+    normalized["name"] = name or None
+
+    species = str(normalized.get("species") or "").strip().lower()
+    normalized["species"] = species if species in {"dog", "cat", "other"} else None
 
     breed = str(normalized.get("breed") or "").strip()
     normalized["breed"] = breed if breed else "미상"
@@ -338,7 +345,7 @@ class SlotExtractor:
         """transcribe된 텍스트에서 슬롯을 추출한다."""
         raw_text = text.strip()
         corrected_text = raw_text if skip_correction else self.correct_stt_text(raw_text)
-        ref_date = reference_date or date.today()
+        ref_date = reference_date or korea_today()
 
         field_descriptions = "\n".join(
             f"- {meta.name} ({'필수' if meta.required else '선택'}): {meta.description}"
@@ -351,6 +358,9 @@ class SlotExtractor:
             f"기준일: {ref_date.isoformat()} (상대 날짜 '어제', '그제' 등은 이 날짜 기준)\n\n"
             "규칙:\n"
             "- 텍스트에 명시되지 않은 값은 추측하지 마세요.\n"
+            "- 이름이 언급되지 않으면 name은 null입니다.\n"
+            "- species는 동물 종류나 품종으로 명확히 구분할 수 있을 때만 "
+            "개는 dog, 고양이는 cat, 그 외는 other로 반환하세요.\n"
             "- 품종 미언급 시 breed는 빈 문자열('')입니다.\n"
             "- 성별 미언급 시 sex는 '미상'입니다.\n"
             "- 중성화 미언급 시 is_neutered는 false로 두되, "

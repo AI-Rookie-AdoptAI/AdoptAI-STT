@@ -27,6 +27,7 @@ from llm.faithfulness_checker import FaithfulnessChecker, FaithfulnessResult, ch
 from llm.notice_generator import GeneratedNotice, NoticeGenerator, generate_notice
 from llm.slot_extractor import SlotExtractor, detect_missing_slots
 from models.slots import AdoptionNoticeSlots
+from time_utils import korea_today
 from tts.speak import INTRO_LINES, speak, speak_lines
 
 # 프론트엔드에서 입력받아 전달한다고 가정 — STT/재질문 대상 아님
@@ -95,7 +96,7 @@ def run_voice_session(
     """
     do_speak = speak_fn or speak
     do_listen = listen_fn or _default_listen
-    ref_date = reference_date or date.today()
+    ref_date = reference_date or korea_today()
 
     worker = extractor or SlotExtractor()
     askback_engine = askback or AskBackEngine(client=worker._client, model=worker.model)

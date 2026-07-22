@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -63,6 +63,20 @@ class SlotFieldMeta(BaseModel):
 
 
 SLOT_FIELD_META: list[SlotFieldMeta] = [
+    SlotFieldMeta(
+        name="name",
+        required=False,
+        type="string",
+        description="반려동물 이름. 이름이 아직 없거나 언급되지 않으면 비워 둔다.",
+        examples=["보리", "초코"],
+    ),
+    SlotFieldMeta(
+        name="species",
+        required=False,
+        type="string",
+        description="동물 종류. 개/고양이/그 외 동물을 dog/cat/other로 구분한다.",
+        examples=["dog", "cat", "other"],
+    ),
     SlotFieldMeta(
         name="breed",
         required=True,
@@ -158,6 +172,8 @@ class AdoptionNoticeSlots(BaseModel):
         json_schema_extra={
             "examples": [
                 {
+                    "name": "보리",
+                    "species": "dog",
                     "breed": "말티즈",
                     "estimated_age": {"value": 11, "unit": "년"},
                     "sex": "수컷",
@@ -223,6 +239,22 @@ class AdoptionNoticeSlots(BaseModel):
     ]
 
     # --- optional ---
+    name: Annotated[
+        str | None,
+        Field(
+            default=None,
+            description="반려동물 이름. 미언급 시 null",
+            examples=["보리", "초코"],
+        ),
+    ] = None
+    species: Annotated[
+        Literal["dog", "cat", "other"] | None,
+        Field(
+            default=None,
+            description="동물 종류. dog(개), cat(고양이), other(그 외)",
+            examples=["dog", "cat", "other"],
+        ),
+    ] = None
     appearance: Annotated[
         str | None,
         Field(

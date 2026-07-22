@@ -23,6 +23,7 @@ from pydantic import ValidationError
 from llm.config import DEFAULT_LOCATION, VERTEX_SCOPES, resolve_model_name
 from llm.slot_extractor import detect_missing_slots
 from models.slots import AdoptionNoticeSlots, ContactMethod, EstimatedAge, Sex
+from time_utils import korea_today
 
 DEFAULT_MAX_ROUNDS = 5
 
@@ -254,7 +255,7 @@ class AskBackEngine:
         Returns:
             (갱신된 슬롯, 답변이 추가된 소스 텍스트)
         """
-        ref_date = reference_date or date.today()
+        ref_date = reference_date or korea_today()
         parsed = self._parse_slot_answer(slot_name, answer, reference_date=ref_date)
 
         data = slots.model_dump(mode="json")
@@ -291,7 +292,7 @@ class AskBackEngine:
         """
         누락 슬롯이 없어지거나 max_rounds에 도달할 때까지 재질의 루프를 실행한다.
         """
-        ref_date = reference_date or date.today()
+        ref_date = reference_date or korea_today()
         current_slots = slots
         current_source = source_text
         current_missing = list(missing_slots)

@@ -150,7 +150,7 @@ def run_full_pipeline(
     )
 
     full = FullPipelineResult(pipeline=pipeline_result)
-    if not generate_notice_on_complete:
+    if not generate_notice_on_complete or not pipeline_result.completed:
         return full
 
     notice_gen = generator or NoticeGenerator(client=worker._client, model=worker.model)

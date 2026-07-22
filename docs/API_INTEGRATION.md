@@ -295,7 +295,10 @@ Content-Type: application/json
 
 `breed` → `sex` → `estimated_age` → `weight_kg` → `is_neutered` → `rescue_region` → `rescue_date` → `contact_methods`
 
-최대 재질문 라운드: **5회** (`DEFAULT_MAX_ROUNDS`). 초과 시 `pending_slot`을 비우고 `ready_for_notice`로 넘어갈 수 있으니 `missing_slots`를 확인하세요.
+HTTP 파이프라인은 필수 슬롯이 모두 채워질 때까지 한 번에 한 항목씩 계속 질문합니다.
+`ready_for_notice`는 `missing_slots`가 비었을 때만 `true`이며, 미완성 상태에서
+`POST /pipeline/complete`를 호출하면 `409`를 반환합니다. 인프로세스 헬퍼의 기본
+재질문 제한은 5회(`DEFAULT_MAX_ROUNDS`)이고 제한 도달 시 미완성 결과로 종료합니다.
 
 ### 프론트 전용 입력 (STT/재질문 제외)
 
@@ -417,12 +420,12 @@ GET /pipeline/status/{session_id}
 텍스트 파이프라인:
 
 ```python
-from datetime import date
 from llm.pipeline import run_full_pipeline
+from time_utils import korea_today
 
 result = run_full_pipeline(
     "믹스견 추정 3살 수컷, 5kg, 슬개골 탈구 2기. 어제 대현동에서 구조",
-    reference_date=date.today(),
+    reference_date=korea_today(),
     get_answer=lambda slot, q: {"is_neutered": "중성화 안 했어요"}.get(slot, ""),
 )
 ```
