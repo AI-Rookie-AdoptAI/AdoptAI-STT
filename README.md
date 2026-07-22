@@ -2,18 +2,58 @@
 
 유기동물 입양 공고 자동 생성 파이프라인.
 
-**STT** → **슬롯 추출** → **재질의** → **공고문 생성** → **Faithfulness 검증**
+**핸즈프리 음성**: TTS 안내 → 자유 발화 STT → 슬롯 추출 → (누락만) TTS 재질문 → 공고 생성
 
 | 단계 | 모듈 | 기술 |
 |------|------|------|
-| STT | `stt/transcribe.py` | faster-whisper large-v3 |
+| TTS 안내/재질문 | `tts/speak.py` | edge-tts (ko-KR) |
+| STT | `stt/transcribe.py`, `stt/listen.py` | faster-whisper large-v3 |
 | 슬롯 추출 | `llm/slot_extractor.py` | Vertex AI Gemini (`SLOT_MODEL`, 기본 pro) |
-| 재질의 | `llm/askback.py` | Gemini (`ASKBACK_MODEL`, 기본 flash) |
+| 재질의 | `llm/askback.py` | Gemini (`ASKBACK_MODEL`, 기본 flash) — 누락 슬롯만 |
+| 음성 세션 | `llm/voice_session.py` | TTS↔STT 순차 오케스트레이션 |
 | 공고문 생성 | `llm/notice_generator.py` | Gemini (`NOTICE_MODEL`, 기본 pro) — 플랫폼별 맞춤 |
 | Faithfulness | `llm/faithfulness_checker.py` | Gemini NLI (`CHECKER_MODEL`, 기본 flash) |
 
 `MODEL_TIER=auto`(기본)이면 역할별로 위 모델이 적용됩니다. `flash`/`pro`로 지정하면 전 역할에 동일 모델을 씁니다.
 
+### 핸즈프리 음성 흐름
+
+**서비스(프론트 연동)**: TTS·마이크는 **프론트엔드**가 담당합니다. STT/AI API는 슬롯 추출·재질문·공고 생성만 수행합니다.  
+상세 API contract·시퀀스·JSON 예시는 [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md)를 보세요.
+
+```
+FE: TTS 안내 → 자유 발화 녹음
+  → POST /stt/transcribe-and-start
+  → (question 있으면) FE: TTS(question) → 녹음 → POST /pipeline/answer  (반복)
+  → POST /pipeline/complete
+```
+
+| 응답 필드 | 프론트 동작 |
+|-----------|-------------|
+| `question` (string) | TTS로 읽고 답변 녹음 후 `/pipeline/answer` |
+| `question: null` + `ready_for_notice: true` | `/pipeline/complete` 호출 |
+| `missing_slots` | 아직 부족한 필수 슬롯 이름 목록 (참고용) |
+| `session_id` | `/answer`, `/complete`에 그대로 전달 |
+
+`run_voice_session()`은 로컬 데모 전용이며 **API에서 호출되지 않습니다**.
+
+```bash
+# 로컬 콜백 시뮬레이션 (마이크 불필요)
+uv run python llm/voice_session.py
+```
+
+프론트에서 받는 항목(보호소명·보호시작일·접종·건강검진 등)은 STT/재질문 대상이 아닙니다.
+
+### 프론트 ↔ STT/AI API Contract (요약)
+
+| 단계 | API | 내부 엔진 |
+|------|-----|-----------|
+| 자유 발화 | `POST /stt/transcribe-and-start` 또는 `POST /pipeline/start` | Whisper + **SlotExtractor** |
+| 재질문 답변 | `POST /pipeline/answer` `{session_id, answer}` | **AskBackEngine** |
+| 공고 생성 | `POST /pipeline/complete` `{session_id}` | NoticeGenerator + Faithfulness |
+
+재질문 우선순위: `breed` → `sex` → `estimated_age` → `weight_kg` → `is_neutered` → `rescue_region` → `rescue_date` → `contact_methods`  
+(채워진 슬롯은 다시 묻지 않음. 한 번에 하나의 `question`만 반환)
 ### 플랫폼별 공고문
 
 `llm/notice_generator.py`는 슬롯 데이터로 플랫폼에 맞는 공고를 생성합니다.
@@ -97,7 +137,10 @@ GET  /pipeline/status/{id}            # 세션 상태
 # 슬롯 추출 데모
 uv run python llm/slot_extractor.py
 
-# 전체 파이프라인 데모 (슬롯 + 재질의 + 공고)
+# 핸즈프리 음성 세션 데모 (speak/listen 콜백 시뮬레이션)
+uv run python llm/voice_session.py
+
+# 전체 파이프라인 데모 (텍스트 자유 발화 → 누락만 재질의 → 공고)
 uv run python llm/pipeline.py
 
 # 플랫폼별 공고문 생성 데모

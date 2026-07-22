@@ -2,34 +2,86 @@
 
 프론트엔드·백엔드 팀이 AdoptAI 파이프라인을 연동할 때 참고하는 문서입니다.
 
-## 전체 흐름
+> **역할 분담 (현재)**  
+> - **프론트엔드**: TTS 재생, 마이크 녹음, API 호출 순서 제어  
+> - **STT/AI API (본 레포)**: Whisper 전사, `SlotExtractor` 슬롯 추출, `AskBackEngine` 재질문·슬롯 갱신, 공고 생성  
+> - `llm/voice_session.run_voice_session()`은 **로컬 데모 전용**이며 서비스 API 경로에서 호출되지 않습니다.
+
+---
+
+## 프론트엔드 핸즈프리 연동 (권장)
+
+프론트가 TTS/마이크를 담당할 때의 **필수 순서**입니다. TTS 재생 중에는 마이크(STT)를 켜지 마세요.
+
+### 시퀀스 다이어그램
+
+```mermaid
+sequenceDiagram
+  participant FE as Frontend
+  participant API as STT/AI API
+  participant SE as SlotExtractor
+  participant AB as AskBackEngine
+
+  Note over FE: TTS 안내 (슬롯 목록 나열 금지)
+  FE->>FE: TTS 종료 후 마이크 ON
+  FE->>FE: 자유 발화 녹음
+  FE->>FE: 마이크 OFF
+  FE->>API: POST /stt/transcribe-and-start (audio)
+  API->>SE: extract_slots(stt_text)
+  SE-->>API: slots, missing_slots
+  API-->>FE: session_id, slots, missing_slots, question?
+
+  alt question != null (누락 슬롯 있음)
+    loop 필수 슬롯이 채워질 때까지
+      FE->>FE: TTS로 question 재생 → TTS 종료
+      FE->>FE: 마이크 ON → 답변 녹음 → 마이크 OFF
+      FE->>API: POST /pipeline/answer {session_id, answer}
+      API->>AB: update_slots + detect_missing_slots
+      API-->>FE: slots, missing_slots, question?
+    end
+  end
+
+  Note over FE: question == null && ready_for_notice
+  FE->>API: POST /pipeline/complete {session_id}
+  API-->>FE: slots + notice (title, body, info_table, faithfulness)
+```
+
+### API 호출 순서
+
+| 단계 | 프론트 동작 | API |
+|------|-------------|-----|
+| 0 | TTS 안내 4문장 재생 (아래 문구 권장) | 없음 |
+| 1 | 자유 발화 녹음 | `POST /stt/transcribe-and-start` |
+| 2a | 응답의 `question`을 TTS 재생 → 답변 녹음 | `POST /pipeline/answer` (반복) |
+| 2b | `question == null` 이면 재질문 종료 | — |
+| 3 | 공고 생성 요청 | `POST /pipeline/complete` |
+
+**안내 TTS 권장 문구** (슬롯 이름 나열 금지):
+
+1. 안녕하세요.  
+2. 사진을 제외한 나머지 정보는 음성으로 입력받겠습니다.  
+3. 입양 공고 작성에 필요한 정보를 자유롭게 말씀해주세요.  
+4. 부족한 정보는 제가 추가로 질문드리겠습니다.
+
+**대안 (프론트가 자체 STT를 쓰는 경우)**  
+녹음 → 자체 전사 후 `POST /pipeline/start` `{ "stt_text": "..." }` → 이후는 동일하게 `/answer` → `/complete`.
+
+---
+
+## 전체 흐름 (요약)
 
 ```
-[음성 파일] ──POST /stt/transcribe-and-start──▶ STT + 슬롯 추출 + 세션 생성
-                                                      │
-                                                      ▼
-                                            재질의 필요? ──Yes──▶ POST /pipeline/answer (반복)
-                                                      │
-                                                     No
-                                                      ▼
-                                            POST /pipeline/complete
-                                                      │
-                                                      ▼
-                              공고문(title, body, info_table) + Faithfulness 결과
-```
-
-### 대안: 텍스트만 있는 경우
-
-```
-POST /pipeline/start  { "stt_text": "..." }
-  → POST /pipeline/answer (반복)
+[FE TTS 안내] → [FE 자유 발화 녹음]
+  → POST /stt/transcribe-and-start  (또는 /pipeline/start)
+  → question 있으면 FE TTS + 녹음 → POST /pipeline/answer (반복)
   → POST /pipeline/complete
+  → 공고문 + Faithfulness
 ```
 
 ### 대안: 슬롯이 이미 완성된 경우
 
 ```
-POST /notice/generate  (AdoptionNoticeSlots JSON)
+POST /notice/generate?platform=naver_cafe  (AdoptionNoticeSlots JSON)
 ```
 
 ---
@@ -50,19 +102,213 @@ uv run uvicorn api.app:app --host 0.0.0.0 --port 8000 --reload
 | 메서드 | 경로 | 설명 |
 |--------|------|------|
 | `GET` | `/health` | 헬스체크 |
-| `POST` | `/stt/transcribe` | 음성 → STT 텍스트 |
-| `POST` | `/stt/transcribe-and-start` | 음성 → STT → 슬롯 추출 → 세션 생성 |
-| `POST` | `/pipeline/start` | STT 텍스트 → 슬롯 추출 → 세션 생성 |
-| `POST` | `/pipeline/answer` | 재질의 답변 반영 |
+| `POST` | `/stt/transcribe` | 음성 → STT 텍스트만 |
+| `POST` | `/stt/transcribe-and-start` | 음성 → STT → SlotExtractor → 세션 |
+| `POST` | `/pipeline/start` | STT 텍스트 → SlotExtractor → 세션 |
+| `POST` | `/pipeline/answer` | AskBackEngine으로 답변 반영 → 다음 question |
 | `GET` | `/pipeline/status/{session_id}` | 세션 상태 조회 |
 | `POST` | `/pipeline/complete` | 공고문 생성 + Faithfulness |
 | `POST` | `/notice/generate` | 슬롯만으로 공고문 생성 (세션 불필요) |
+| `POST` | `/notice/generate-all` | 3개 플랫폼 일괄 생성 |
 | `GET` | `/slots/schema` | 슬롯 JSON Schema |
 | `GET` | `/slots/example` | 예시 슬롯 |
 
 ---
 
-## 권장 연동 시퀀스 (음성 입력)
+## API Contract (SlotExtractor / AskBackEngine 기준)
+
+프론트는 아래 JSON 필드만 보면 됩니다. 내부적으로 `/start`·`/transcribe-and-start`는 **SlotExtractor**, `/answer`는 **AskBackEngine**을 사용합니다.
+
+### PipelineResponse 공통 필드
+
+`POST /stt/transcribe-and-start`, `POST /pipeline/start`, `POST /pipeline/answer` 응답의 핵심:
+
+| 필드 | 타입 | 의미 |
+|------|------|------|
+| `session_id` | string | 이후 `/answer`, `/complete`에 사용 |
+| `stt_text` | string? | `/transcribe-and-start`에만 있음 — Whisper 원문 |
+| `corrected_text` | string | 도메인 보정된 텍스트 |
+| `slots` | object | 현재까지 채워진 `AdoptionNoticeSlots` |
+| `missing_slots` | string[] | 아직 부족한 **필수** 슬롯 이름 목록 |
+| `question` | string \| null | 다음에 TTS로 읽을 재질문 문장. `null`이면 재질문 없음 |
+| `completed` | bool | `missing_slots`가 비었으면 `true` |
+| `ready_for_notice` | bool | 공고 생성 가능 여부 (`pending` 재질문 없을 때) |
+| `ttl_remaining_seconds` | int | 세션 남은 TTL |
+
+`question`은 `AskBackEngine`의 `generate_question(pending_slot)` 결과입니다. 예:
+
+- `"성별을 알려주세요."`
+- `"중성화 여부를 알려주세요."`
+- `"입양 문의 방법을 알려주세요."`
+
+### 1) 첫 자유 발화 후 응답
+
+```http
+POST /stt/transcribe-and-start
+Content-Type: multipart/form-data
+
+file: (자유 발화 오디오)
+use_prompt: true
+```
+
+**누락 슬롯이 있을 때 예시:**
+
+```json
+{
+  "stt_text": "이름은 초코이고 3살 푸들이에요. 중성화 되어 있고 어제 대현동에서 구조했어요.",
+  "use_prompt": true,
+  "session_id": "a1b2c3d4-...",
+  "completed": false,
+  "question": "성별을 알려주세요.",
+  "slots": {
+    "breed": "푸들",
+    "estimated_age": {"value": 3, "unit": "년"},
+    "sex": "미상",
+    "is_neutered": true,
+    "weight_kg": 0,
+    "rescue_region": "대현동",
+    "rescue_date": "2026-07-21",
+    "contact_methods": [],
+    "appearance": null,
+    "health_conditions": [],
+    "personality_notes": null
+  },
+  "corrected_text": "이름은 초코이고 3살 푸들이에요. ...",
+  "missing_slots": ["sex", "weight_kg", "contact_methods"],
+  "ready_for_notice": false,
+  "ttl_remaining_seconds": 3600
+}
+```
+
+프론트 동작:
+
+1. `question`을 TTS로 재생 (재생 중 마이크 OFF)  
+2. TTS 종료 후 마이크 ON → 답변 녹음  
+3. 답변 텍스트(또는 오디오→STT)를 `/pipeline/answer`로 전송  
+
+**필수 슬롯이 모두 채워진 경우:**
+
+```json
+{
+  "session_id": "a1b2c3d4-...",
+  "completed": true,
+  "question": null,
+  "missing_slots": [],
+  "ready_for_notice": true,
+  "slots": { "...": "완성된 슬롯" },
+  "corrected_text": "...",
+  "ttl_remaining_seconds": 3600
+}
+```
+
+→ 재질문 없이 바로 `POST /pipeline/complete`.
+
+### 2) 재질문 답변
+
+```http
+POST /pipeline/answer
+Content-Type: application/json
+
+{
+  "session_id": "a1b2c3d4-...",
+  "answer": "수컷이에요"
+}
+```
+
+`answer`는 사용자가 말한 자연어 문자열입니다. AskBackEngine이 해당 `pending_slot` 값으로 파싱·병합합니다.
+
+**다음 누락이 남아 있을 때:**
+
+```json
+{
+  "session_id": "a1b2c3d4-...",
+  "completed": false,
+  "question": "체중을 알려주세요.",
+  "missing_slots": ["weight_kg", "contact_methods"],
+  "ready_for_notice": false,
+  "slots": { "sex": "수컷", "...": "..." },
+  "corrected_text": "... 수컷이에요",
+  "ttl_remaining_seconds": 3590
+}
+```
+
+→ 다시 `question` TTS → 녹음 → `/pipeline/answer` 반복.
+
+**더 이상 누락이 없을 때:**
+
+```json
+{
+  "session_id": "a1b2c3d4-...",
+  "completed": true,
+  "question": null,
+  "missing_slots": [],
+  "ready_for_notice": true,
+  "slots": { "...": "..." },
+  "corrected_text": "...",
+  "ttl_remaining_seconds": 3500
+}
+```
+
+### 3) 최종 공고 생성
+
+`question == null` 이고 `ready_for_notice: true` 일 때만 호출합니다. (`pending` 재질문이 있으면 `409`)
+
+```http
+POST /pipeline/complete
+Content-Type: application/json
+
+{ "session_id": "a1b2c3d4-..." }
+```
+
+```json
+{
+  "session_id": "a1b2c3d4-...",
+  "slots": { "...": "..." },
+  "notice": {
+    "title": "...",
+    "body": "...",
+    "info_table": {
+      "품종": "푸들",
+      "추정나이": "3년",
+      "성별": "수컷",
+      "중성화": "완료",
+      "체중": "4kg",
+      "외형": "-",
+      "건강상태": "-",
+      "성격/특이사항": "-",
+      "구조지역": "대현동",
+      "구조일자": "2026-07-21",
+      "연락처": "064-710-4805"
+    },
+    "platform": "naver_cafe",
+    "faithfulness": {
+      "passed": true,
+      "flagged_sentences": []
+    }
+  }
+}
+```
+
+### 재질문 우선순위 (AskBackEngine)
+
+누락 시 아래 순서의 **첫 슬롯**만 `question`으로 반환합니다. 이미 채워진 슬롯은 다시 묻지 않습니다.
+
+`breed` → `sex` → `estimated_age` → `weight_kg` → `is_neutered` → `rescue_region` → `rescue_date` → `contact_methods`
+
+최대 재질문 라운드: **5회** (`DEFAULT_MAX_ROUNDS`). 초과 시 `pending_slot`을 비우고 `ready_for_notice`로 넘어갈 수 있으니 `missing_slots`를 확인하세요.
+
+### 프론트 전용 입력 (STT/재질문 제외)
+
+아래는 FE 폼 등으로 따로 받는다고 가정합니다. SlotExtractor/AskBack 대상이 **아닙니다**.
+
+- `shelter_name`
+- `protection_start_date`
+- `vaccination_status`
+- `checkup_status`
+
+---
+
+## 권장 연동 시퀀스 (상세)
 
 ### 1. 음성 업로드 + 파이프라인 시작
 
@@ -74,26 +320,9 @@ file: (음성 파일)
 use_prompt: true
 ```
 
-**응답 예시:**
-
-```json
-{
-  "stt_text": "믹스견 추정 3살 수컷, 5kg...",
-  "use_prompt": true,
-  "session_id": "uuid-...",
-  "completed": false,
-  "question": "중성화 여부를 확인해 주실 수 있나요?",
-  "slots": { "breed": "믹스견", ... },
-  "corrected_text": "믹스견 추정 3살 수컷...",
-  "missing_slots": ["is_neutered", "contact_methods"],
-  "ready_for_notice": false,
-  "ttl_remaining_seconds": 3600
-}
-```
-
 ### 2. 재질의 루프
 
-`completed: false` 이고 `question`이 있으면 사용자에게 질문을 표시하고 답변을 전송합니다.
+`completed: false` 이고 `question`이 있으면 → TTS로 `question` 재생 → 답변 녹음 →:
 
 ```http
 POST /pipeline/answer
@@ -105,7 +334,7 @@ Content-Type: application/json
 }
 ```
 
-`question`이 `null`이고 `ready_for_notice: true`이면 다음 단계로 진행합니다.
+`question`이 `null`이고 `ready_for_notice: true`이면 `/pipeline/complete`로 진행합니다.
 
 ### 3. 공고문 생성
 
@@ -113,27 +342,7 @@ Content-Type: application/json
 POST /pipeline/complete
 Content-Type: application/json
 
-{
-  "session_id": "uuid-..."
-}
-```
-
-**응답 예시:**
-
-```json
-{
-  "session_id": "uuid-...",
-  "slots": { ... },
-  "notice": {
-    "title": "믹스견 수컷 입양 공고",
-    "body": "...",
-    "info_table": { "품종": "믹스견", ... },
-    "faithfulness": {
-      "passed": true,
-      "flagged_sentences": []
-    }
-  }
-}
+{ "session_id": "uuid-..." }
 ```
 
 ### 4. 세션 상태 폴링 (선택)
@@ -203,9 +412,9 @@ GET /pipeline/status/{session_id}
 
 ---
 
-## Python 라이브러리 (배치/스크립트용)
+## Python 라이브러리 (배치/로컬 데모)
 
-전체 파이프라인을 한 번에 실행:
+텍스트 파이프라인:
 
 ```python
 from datetime import date
@@ -216,25 +425,23 @@ result = run_full_pipeline(
     reference_date=date.today(),
     get_answer=lambda slot, q: {"is_neutered": "중성화 안 했어요"}.get(slot, ""),
 )
-
-print(result.notice.title)
-print(result.faithfulness.passed)
 ```
 
-E2E 테스트 스크립트:
+로컬 핸즈프리 시뮬레이션 (서비스 API와 별개):
 
 ```bash
+uv run python llm/voice_session.py
 uv run python evaluation/e2e_test.py
 ```
 
 ---
 
-## 팀별 역할 분담 예시
+## 팀별 역할 분담
 
 | 팀 | 담당 |
 |----|------|
-| **프론트엔드** | 음성 녹음 → `/stt/transcribe-and-start` → 재질의 UI → `/pipeline/complete` → 공고문 표시 |
-| **백엔드 (BFF)** | 이 API를 프록시하거나, 세션 ID를 자체 DB에 매핑해 TTL 연장 |
-| **AI (본 레포)** | `api.app:app` 서버 운영, Vertex AI 키 관리, STT GPU 서버 |
+| **프론트엔드** | TTS 안내/재질문 재생, 마이크 녹음, `/stt/*`·`/pipeline/*` 호출 순서, 공고문 UI |
+| **백엔드 (BFF)** | 이 API 프록시, 세션 ID 매핑, TTL 정책 |
+| **AI (본 레포)** | Whisper STT, SlotExtractor, AskBackEngine, 공고 생성, Vertex AI 키 |
 
 OpenAPI 스펙(`openapi.json`)을 백엔드 팀에 전달하면 클라이언트 SDK 자동 생성이 가능합니다.

@@ -38,18 +38,17 @@ SLOT_PRIORITY: tuple[str, ...] = (
     "contact_methods",
 )
 
+# 핸즈프리 TTS용 — 짧고 자연스러운 한 문장 (슬롯 목록 나열 금지)
 SLOT_QUESTION_TEMPLATES: dict[str, str] = {
-    "breed": "품종이 어떻게 되나요? (예: 말티즈, 믹스견)",
-    "estimated_age": "추정 나이를 알려주실 수 있나요? (예: 3살, 6개월)",
-    "sex": "성별이 어떻게 되나요? (수컷/암컷)",
-    "is_neutered": "중성화 여부를 확인해 주실 수 있나요?",
-    "weight_kg": "체중이 어떻게 되나요? (kg 단위로 말씀해 주세요)",
-    "rescue_region": "구조(발견) 지역을 알려주실 수 있나요? (예: 제주시 일도이동)",
-    "rescue_date": "구조(발견) 일자를 알려주실 수 있나요? (예: 2026-06-30, 어제)",
-    "contact_methods": (
-        "입양 문의 방법을 알려주실 수 있나요? "
-        "(전화번호, 인스타그램, 카카오톡 아이디 등)"
-    ),
+    "breed": "품종을 알려주세요.",
+    "estimated_age": "추정 나이를 알려주세요.",
+    "sex": "성별을 알려주세요.",
+    "is_neutered": "중성화 여부를 알려주세요.",
+    "weight_kg": "체중을 알려주세요.",
+    "rescue_region": "구조 지역을 알려주세요.",
+    "rescue_date": "구조 일자를 알려주세요.",
+    "contact_methods": "입양 문의 방법을 알려주세요.",
+    "personality_notes": "입양 시 주의사항이 있을까요?",
 }
 
 _SLOT_UPDATE_SCHEMAS: dict[str, dict[str, Any]] = {

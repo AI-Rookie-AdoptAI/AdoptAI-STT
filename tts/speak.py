@@ -1,0 +1,143 @@
+"""edge-tts 기반 TTS. 재생 중에는 STT가 시작되지 않도록 전역 잠금을 둔다."""
+
+from __future__ import annotations
+
+import asyncio
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+DEFAULT_VOICE = "ko-KR-SunHiNeural"
+
+# 시작 안내 — 슬롯 목록을 나열하지 않는 짧은 문장들
+INTRO_LINES: tuple[str, ...] = (
+    "안녕하세요.",
+    "사진을 제외한 나머지 정보는 음성으로 입력받겠습니다.",
+    "입양 공고 작성에 필요한 정보를 자유롭게 말씀해주세요.",
+    "부족한 정보는 제가 추가로 질문드리겠습니다.",
+)
+
+_tts_lock = threading.Lock()
+_tts_active = False
+
+
+def is_tts_active() -> bool:
+    """TTS가 재생 중이면 True. STT는 이 값이 True일 때 시작하면 안 된다."""
+    with _tts_lock:
+        return _tts_active
+
+
+def _set_tts_active(active: bool) -> None:
+    global _tts_active
+    with _tts_lock:
+        _tts_active = active
+
+
+async def _synthesize_to_file(text: str, out_path: Path, *, voice: str) -> None:
+    import edge_tts
+
+    communicate = edge_tts.Communicate(text.strip(), voice)
+    await communicate.save(str(out_path))
+
+
+def _play_audio_file(path: Path) -> None:
+    """플랫폼별 오디오 재생. 재생이 끝날 때까지 블록한다."""
+    if sys.platform == "win32":
+        # Windows MediaPlayer — 외부 플레이어 창 없이 동기 재생
+        resolved = str(path.resolve()).replace("'", "''")
+        script = f"""
+Add-Type -AssemblyName PresentationCore
+$player = New-Object System.Windows.Media.MediaPlayer
+$uri = [System.Uri]::new('{resolved}')
+$player.Open($uri)
+Start-Sleep -Milliseconds 200
+$player.Play()
+$timeout = [DateTime]::UtcNow.AddSeconds(120)
+do {{
+  Start-Sleep -Milliseconds 150
+  if ([DateTime]::UtcNow -gt $timeout) {{ break }}
+}} while (-not $player.NaturalDuration.HasTimeSpan)
+if ($player.NaturalDuration.HasTimeSpan) {{
+  while ($player.Position -lt $player.NaturalDuration.TimeSpan) {{
+    Start-Sleep -Milliseconds 100
+    if ([DateTime]::UtcNow -gt $timeout) {{ break }}
+  }}
+}} else {{
+  Start-Sleep -Seconds 3
+}}
+$player.Stop()
+$player.Close()
+"""
+        subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+            check=False,
+            capture_output=True,
+        )
+        return
+
+    # macOS / Linux: afplay 또는 ffplay
+    for cmd in (
+        ["afplay", str(path)],
+        ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", str(path)],
+    ):
+        try:
+            subprocess.run(cmd, check=True, capture_output=True)
+            return
+        except (FileNotFoundError, subprocess.CalledProcessError):
+            continue
+    raise RuntimeError(
+        "TTS 오디오를 재생할 수 없습니다. Windows이거나 afplay/ffplay가 필요합니다."
+    )
+
+
+def speak(text: str, *, voice: str = DEFAULT_VOICE) -> None:
+    """
+    텍스트를 TTS로 말하고, 재생이 끝날 때까지 블록한다.
+
+    재생 중 is_tts_active() == True 이므로 STT listen은 거부된다.
+    """
+    text = text.strip()
+    if not text:
+        return
+
+    _set_tts_active(True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
+            tmp_path = Path(tmp.name)
+        asyncio.run(_synthesize_to_file(text, tmp_path, voice=voice))
+        _play_audio_file(tmp_path)
+    finally:
+        _set_tts_active(False)
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
+def speak_lines(lines: list[str] | tuple[str, ...], *, voice: str = DEFAULT_VOICE) -> None:
+    """여러 문장을 순서대로 TTS로 재생한다. 전체 구간 동안 TTS active."""
+    cleaned = [line.strip() for line in lines if line.strip()]
+    if not cleaned:
+        return
+    _set_tts_active(True)
+    try:
+        for line in cleaned:
+            # speak()가 다시 active를 토글하지 않도록 내부 경로 사용
+            tmp_path: Path | None = None
+            try:
+                with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
+                    tmp_path = Path(tmp.name)
+                asyncio.run(_synthesize_to_file(line, tmp_path, voice=voice))
+                _play_audio_file(tmp_path)
+            finally:
+                if tmp_path is not None and tmp_path.exists():
+                    try:
+                        tmp_path.unlink()
+                    except OSError:
+                        pass
+    finally:
+        _set_tts_active(False)

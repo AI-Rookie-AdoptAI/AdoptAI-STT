@@ -83,10 +83,13 @@ def run_pipeline(
     askback: AskBackEngine | None = None,
 ) -> PipelineResult:
     """
-    STT 텍스트에서 슬롯을 추출하고, 누락 슬롯이 있으면 재질의 루프를 실행한다.
+    자유 발화 STT 텍스트에서 슬롯을 추출하고, 누락된 필수 슬롯만 재질의한다.
 
-    get_answer(slot_name, question) 콜백으로 재질의 답변을 받는다.
+    입력은 한 번에 자유롭게 말한 전사문이다. 슬롯을 미리 나열해 묻지 않는다.
+    get_answer(slot_name, question) 콜백으로 부족한 슬롯 답변만 받는다.
     콜백이 None이면 재질의 없이 추출 결과만 반환한다.
+
+    마이크 TTS↔STT 순차 제어가 필요하면 llm.voice_session.run_voice_session 을 사용한다.
     """
     worker = extractor or SlotExtractor()
     askback_engine = askback or AskBackEngine(client=worker._client, model=worker.model)
