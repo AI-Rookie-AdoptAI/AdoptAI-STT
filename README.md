@@ -8,7 +8,7 @@
 |------|------|------|
 | TTS 안내/재질문 | `tts/speak.py` | edge-tts (ko-KR) |
 | STT | `stt/transcribe.py`, `stt/listen.py` | faster-whisper large-v3 |
-| 슬롯 추출 | `llm/slot_extractor.py` | Vertex AI Gemini (`SLOT_MODEL`, 기본 pro) |
+| 슬롯 추출 | `llm/slot_extractor.py` | Vertex AI Gemini (`SLOT_MODEL`, 기본 flash) |
 | 재질의 | `llm/askback.py` | Gemini (`ASKBACK_MODEL`, 기본 flash) — 누락 슬롯만 |
 | 음성 세션 | `llm/voice_session.py` | TTS↔STT 순차 오케스트레이션 |
 | 공고문 생성 | `llm/notice_generator.py` | Gemini (`NOTICE_MODEL`, 기본 pro) — 플랫폼별 맞춤 |

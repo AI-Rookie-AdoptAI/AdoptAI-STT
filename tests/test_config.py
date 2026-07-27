@@ -52,7 +52,7 @@ class TestResolveModelName:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.delenv("MODEL_TIER", raising=False)
-        assert resolve_model_name(role="slot") == "gemini-2.5-pro"
+        assert resolve_model_name(role="slot") == "gemini-2.5-flash"
         assert resolve_model_name(role="askback") == "gemini-2.5-flash"
 
     def test_invalid_tier_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -72,7 +72,7 @@ class TestResolveModelName:
             model_name_for_tier("ultra")
 
     def test_role_default_constants(self) -> None:
-        assert SLOT_MODEL == "gemini-2.5-pro"
+        assert SLOT_MODEL == "gemini-2.5-flash"
         assert NOTICE_MODEL == "gemini-2.5-pro"
         assert ASKBACK_MODEL == "gemini-2.5-flash"
         assert CHECKER_MODEL == "gemini-2.5-flash"

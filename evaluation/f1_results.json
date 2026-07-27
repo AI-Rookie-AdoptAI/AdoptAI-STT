@@ -1,0 +1,403 @@
+{
+  "reference_date": "2026-07-14",
+  "f1_target": 0.8,
+  "macro_f1": 0.9636363636363636,
+  "passed": true,
+  "slot_scores": {
+    "breed": {
+      "tp": 5,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "estimated_age": {
+      "tp": 5,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "sex": {
+      "tp": 5,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "is_neutered": {
+      "tp": 5,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "weight_kg": {
+      "tp": 5,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "appearance": {
+      "tp": 5,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "health_conditions": {
+      "tp": 4,
+      "fp": 1,
+      "fn": 1,
+      "precision": 0.8,
+      "recall": 0.8,
+      "f1": 0.8000000000000002
+    },
+    "personality_notes": {
+      "tp": 5,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "rescue_region": {
+      "tp": 5,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "rescue_date": {
+      "tp": 4,
+      "fp": 1,
+      "fn": 1,
+      "precision": 0.8,
+      "recall": 0.8,
+      "f1": 0.8000000000000002
+    },
+    "contact_methods": {
+      "tp": 5,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    }
+  },
+  "samples": [
+    {
+      "id": "gold_1",
+      "text": "믹스견 추정 3살 수컷, 5kg, 슬개골 탈구 2기, 사람 잘 따름. 어제 OO동 구조",
+      "gold_slots": {
+        "breed": "믹스견",
+        "estimated_age": {
+          "value": 3,
+          "unit": "년"
+        },
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 5.0,
+        "appearance": null,
+        "health_conditions": [
+          "슬개골 탈구"
+        ],
+        "personality_notes": "사람 잘 따름",
+        "rescue_region": "OO동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": []
+      },
+      "predicted_slots": {
+        "breed": "믹스견",
+        "estimated_age": {
+          "value": 3.0,
+          "unit": "년"
+        },
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 5.0,
+        "rescue_region": "OO동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": [],
+        "appearance": null,
+        "health_conditions": [
+          "슬개골 탈구 2기"
+        ],
+        "personality_notes": "사람 잘 따름"
+      },
+      "field_match": {
+        "breed": true,
+        "estimated_age": true,
+        "sex": true,
+        "is_neutered": true,
+        "weight_kg": true,
+        "appearance": true,
+        "health_conditions": false,
+        "personality_notes": true,
+        "rescue_region": true,
+        "rescue_date": true,
+        "contact_methods": true
+      },
+      "missing_slots": [
+        "is_neutered",
+        "rescue_region",
+        "contact_methods"
+      ]
+    },
+    {
+      "id": "gold_2",
+      "text": "한국 고양이 암컷, 중성화 완료, 심장사상충 음성, 2.8킬로. 2026년 6월 30일 제주시 일도이동에서 구조. 연락처 064-710-4805",
+      "gold_slots": {
+        "breed": "한국 고양이",
+        "estimated_age": {
+          "value": 0,
+          "unit": "년"
+        },
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 2.8,
+        "appearance": null,
+        "health_conditions": [
+          "심장사상충 음성"
+        ],
+        "personality_notes": null,
+        "rescue_region": "제주시 일도이동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [
+          {
+            "type": "phone",
+            "value": "064-710-4805"
+          }
+        ]
+      },
+      "predicted_slots": {
+        "breed": "한국 고양이",
+        "estimated_age": {
+          "value": 0.0,
+          "unit": "년"
+        },
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 2.8,
+        "rescue_region": "제주시 일도이동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [
+          {
+            "type": "phone",
+            "value": "064-710-4805"
+          }
+        ],
+        "appearance": null,
+        "health_conditions": [
+          "심장사상충 음성"
+        ],
+        "personality_notes": null
+      },
+      "field_match": {
+        "breed": true,
+        "estimated_age": true,
+        "sex": true,
+        "is_neutered": true,
+        "weight_kg": true,
+        "appearance": true,
+        "health_conditions": true,
+        "personality_notes": true,
+        "rescue_region": true,
+        "rescue_date": true,
+        "contact_methods": true
+      },
+      "missing_slots": [
+        "estimated_age"
+      ]
+    },
+    {
+      "id": "gold_3",
+      "text": "포메라니안 암컷 중성화 완료, 추정 5살, 3.2kg, 크림색, 온순함. OO동 구조, 02-1234-5678",
+      "gold_slots": {
+        "breed": "포메라니안",
+        "estimated_age": {
+          "value": 5,
+          "unit": "년"
+        },
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 3.2,
+        "appearance": "크림색",
+        "health_conditions": [],
+        "personality_notes": "온순함",
+        "rescue_region": "OO동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": [
+          {
+            "type": "phone",
+            "value": "02-1234-5678"
+          }
+        ]
+      },
+      "predicted_slots": {
+        "breed": "포메라니안",
+        "estimated_age": {
+          "value": 5.0,
+          "unit": "년"
+        },
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 3.2,
+        "rescue_region": "OO동",
+        "rescue_date": "2026-07-14",
+        "contact_methods": [
+          {
+            "type": "phone",
+            "value": "02-1234-5678"
+          }
+        ],
+        "appearance": "크림색",
+        "health_conditions": [],
+        "personality_notes": "온순함"
+      },
+      "field_match": {
+        "breed": true,
+        "estimated_age": true,
+        "sex": true,
+        "is_neutered": true,
+        "weight_kg": true,
+        "appearance": true,
+        "health_conditions": true,
+        "personality_notes": true,
+        "rescue_region": true,
+        "rescue_date": false,
+        "contact_methods": true
+      },
+      "missing_slots": [
+        "rescue_region"
+      ]
+    },
+    {
+      "id": "gold_4",
+      "text": "말티즈 수컷, 체중 미상, 중성화 미완료. 경남 창원시 성산구 대방동에서 포획",
+      "gold_slots": {
+        "breed": "말티즈",
+        "estimated_age": {
+          "value": 0,
+          "unit": "년"
+        },
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 0,
+        "appearance": null,
+        "health_conditions": [],
+        "personality_notes": null,
+        "rescue_region": "경남 창원시 성산구 대방동",
+        "rescue_date": "2026-07-14",
+        "contact_methods": []
+      },
+      "predicted_slots": {
+        "breed": "말티즈",
+        "estimated_age": {
+          "value": 0.0,
+          "unit": "년"
+        },
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 0.0,
+        "rescue_region": "경남 창원시 성산구 대방동",
+        "rescue_date": "2026-07-14",
+        "contact_methods": [],
+        "appearance": null,
+        "health_conditions": [],
+        "personality_notes": null
+      },
+      "field_match": {
+        "breed": true,
+        "estimated_age": true,
+        "sex": true,
+        "is_neutered": true,
+        "weight_kg": true,
+        "appearance": true,
+        "health_conditions": true,
+        "personality_notes": true,
+        "rescue_region": true,
+        "rescue_date": true,
+        "contact_methods": true
+      },
+      "missing_slots": [
+        "estimated_age",
+        "weight_kg",
+        "rescue_date",
+        "contact_methods"
+      ]
+    },
+    {
+      "id": "gold_5",
+      "text": "믹스견 수컷 추정 2살, 5kg, 중성화 안 함, 발 절뚝거림. 어제 대현동 구조. 문의 064-710-4805",
+      "gold_slots": {
+        "breed": "믹스견",
+        "estimated_age": {
+          "value": 2,
+          "unit": "년"
+        },
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 5.0,
+        "appearance": null,
+        "health_conditions": [
+          "발 절뚝거림"
+        ],
+        "personality_notes": null,
+        "rescue_region": "대현동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": [
+          {
+            "type": "phone",
+            "value": "064-710-4805"
+          }
+        ]
+      },
+      "predicted_slots": {
+        "breed": "믹스견",
+        "estimated_age": {
+          "value": 2.0,
+          "unit": "년"
+        },
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 5.0,
+        "rescue_region": "대현동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": [
+          {
+            "type": "phone",
+            "value": "064-710-4805"
+          }
+        ],
+        "appearance": null,
+        "health_conditions": [
+          "발 절뚝거림"
+        ],
+        "personality_notes": null
+      },
+      "field_match": {
+        "breed": true,
+        "estimated_age": true,
+        "sex": true,
+        "is_neutered": true,
+        "weight_kg": true,
+        "appearance": true,
+        "health_conditions": true,
+        "personality_notes": true,
+        "rescue_region": true,
+        "rescue_date": true,
+        "contact_methods": true
+      },
+      "missing_slots": []
+    }
+  ]
+}
