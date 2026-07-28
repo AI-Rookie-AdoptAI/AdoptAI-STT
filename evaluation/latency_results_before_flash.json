@@ -1,0 +1,144 @@
+{
+  "reference_date": "2026-07-14",
+  "repeats": 5,
+  "p95_target_seconds": 30.0,
+  "passed": false,
+  "runs": [
+    {
+      "scenario": "short",
+      "run": 1,
+      "extract_sec": 14.359655999999632,
+      "askback_sec": 1.313669199999822,
+      "notice_sec": 15.876480400000219,
+      "total_sec": 31.549845900000037,
+      "askback_slot": "is_neutered"
+    },
+    {
+      "scenario": "short",
+      "run": 2,
+      "extract_sec": 15.210248500000489,
+      "askback_sec": 1.0793605999997453,
+      "notice_sec": 18.91784209999969,
+      "total_sec": 35.20746849999978,
+      "askback_slot": "is_neutered"
+    },
+    {
+      "scenario": "short",
+      "run": 3,
+      "extract_sec": 13.878175800000463,
+      "askback_sec": 1.0464075999998386,
+      "notice_sec": 17.381640599999628,
+      "total_sec": 32.30623790000027,
+      "askback_slot": "is_neutered"
+    },
+    {
+      "scenario": "short",
+      "run": 4,
+      "extract_sec": 14.955577100000482,
+      "askback_sec": 0.9874971999997797,
+      "notice_sec": 15.401978699999745,
+      "total_sec": 31.345097299999907,
+      "askback_slot": "is_neutered"
+    },
+    {
+      "scenario": "short",
+      "run": 5,
+      "extract_sec": 14.794322200000352,
+      "askback_sec": 1.1163489999999001,
+      "notice_sec": 15.798788699999932,
+      "total_sec": 31.709506399999555,
+      "askback_slot": "is_neutered"
+    },
+    {
+      "scenario": "medium",
+      "run": 1,
+      "extract_sec": 12.512379200000396,
+      "askback_sec": 0.9245882000004713,
+      "notice_sec": 18.32447990000037,
+      "total_sec": 31.761558100000002,
+      "askback_slot": "rescue_region"
+    },
+    {
+      "scenario": "medium",
+      "run": 2,
+      "extract_sec": 13.3531081000001,
+      "askback_sec": 1.0264404999998078,
+      "notice_sec": 23.361670199999935,
+      "total_sec": 37.741234399999485,
+      "askback_slot": "rescue_region"
+    },
+    {
+      "scenario": "medium",
+      "run": 3,
+      "extract_sec": 14.272834999999759,
+      "askback_sec": 1.7272927999993044,
+      "notice_sec": 16.66085530000055,
+      "total_sec": 32.66104480000013,
+      "askback_slot": "rescue_region"
+    },
+    {
+      "scenario": "medium",
+      "run": 4,
+      "extract_sec": 10.682101999999759,
+      "askback_sec": 1.1896952999995847,
+      "notice_sec": 17.529143500000828,
+      "total_sec": 29.400956899999983,
+      "askback_slot": "rescue_region"
+    },
+    {
+      "scenario": "medium",
+      "run": 5,
+      "extract_sec": 11.17217299999993,
+      "askback_sec": 1.0789584000003742,
+      "notice_sec": 17.709760099999585,
+      "total_sec": 29.960997199999838,
+      "askback_slot": "rescue_region"
+    },
+    {
+      "scenario": "long",
+      "run": 1,
+      "extract_sec": 15.60391299999992,
+      "askback_sec": 1.2471520999997665,
+      "notice_sec": 15.828849399999854,
+      "total_sec": 32.67992940000022,
+      "askback_slot": "contact_methods"
+    },
+    {
+      "scenario": "long",
+      "run": 2,
+      "extract_sec": 18.427816000000348,
+      "askback_sec": 1.1035703999996258,
+      "notice_sec": 16.899560999999267,
+      "total_sec": 36.43097149999994,
+      "askback_slot": "contact_methods"
+    },
+    {
+      "scenario": "long",
+      "run": 3,
+      "extract_sec": 15.868814000000384,
+      "askback_sec": 1.1662968999999066,
+      "notice_sec": 16.679033899999922,
+      "total_sec": 33.7142088999999,
+      "askback_slot": "contact_methods"
+    },
+    {
+      "scenario": "long",
+      "run": 4,
+      "extract_sec": 15.847782699999698,
+      "askback_sec": 1.1254691999993156,
+      "notice_sec": 16.957802099999753,
+      "total_sec": 33.931068400000186,
+      "askback_slot": "contact_methods"
+    },
+    {
+      "scenario": "long",
+      "run": 5,
+      "extract_sec": 19.572341099999903,
+      "askback_sec": 1.2492271000000983,
+      "notice_sec": 15.251843300000473,
+      "total_sec": 36.07354810000015,
+      "askback_slot": "contact_methods"
+    }
+  ],
+  "overall_total_p95_sec": 36.8240503699998
+}

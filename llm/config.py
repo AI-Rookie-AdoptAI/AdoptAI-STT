@@ -24,7 +24,7 @@ MODEL_BY_TIER: dict[str, str] = {
 }
 
 # 역할별 기본 모델 (MODEL_TIER=auto 또는 미설정 시)
-SLOT_MODEL = "gemini-2.5-pro"  # 오인식 보정 중요
+SLOT_MODEL = "gemini-2.5-flash"  # 속도 우선 (모델 비교에서 flash 충분)
 NOTICE_MODEL = "gemini-2.5-pro"  # 공고 품질 중요
 ASKBACK_MODEL = "gemini-2.5-flash"  # 속도 중요
 CHECKER_MODEL = "gemini-2.5-flash"  # 속도 중요
