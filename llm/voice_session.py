@@ -119,6 +119,7 @@ def run_voice_session(
     source_text = extraction.corrected_text
     missing = _filter_stt_missing(list(extraction.missing_slots))
     rounds: list[AskBackRound] = []
+    answered_slots: set[str] = set()
 
     for _ in range(max_rounds):
         next_slot = pick_next_slot(missing)
@@ -146,8 +147,14 @@ def run_voice_session(
             break
 
         rounds.append(AskBackRound(slot_name=next_slot, question=question, answer=answer))
+        answered_slots.add(next_slot)
         missing = _filter_stt_missing(
-            detect_missing_slots(slots, source_text, reference_date=ref_date)
+            detect_missing_slots(
+                slots,
+                source_text,
+                reference_date=ref_date,
+                answered_slots=answered_slots,
+            )
         )
 
     completed = not missing

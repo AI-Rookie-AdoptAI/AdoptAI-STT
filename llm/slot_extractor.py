@@ -45,11 +45,13 @@ _TEMPORAL_MENTION_PATTERN = re.compile(
     r"구조(?:됐|했|함|일)",
 )
 _WEIGHT_MENTION_PATTERN = re.compile(
-    r"\d+(?:\.\d+)?\s*(?:kg|킬로|키로|kilogram)",
+    r"\d+(?:\.\d+)?\s*(?:kg|킬로그램|킬로|키로그램|키로|kilogram|g|그램|gram)",
     re.IGNORECASE,
 )
 _AGE_MENTION_PATTERN = re.compile(
-    r"\d+\s*(?:살|세|년|개월|월령|주령|일)",
+    r"(?:\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)"
+    r"\s*(?:살|세|년|개월|월령|주령|일)"
+    r"(?:\s*\d*\s*(?:개월|일))?",  # "1년 2개월" 복합 형식 허용
 )
 
 
@@ -92,65 +94,107 @@ def detect_missing_slots(
     source_text: str,
     *,
     reference_date: date | None = None,
+    answered_slots: set[str] | None = None,
 ) -> list[str]:
     """
-    필수 슬롯 중 비어 있거나 모호한 항목을 감지한다.
+    공고 완성에 필요한 슬롯 중 비어 있거나 모호한 항목을 감지한다.
 
+    answered_slots: 이미 재질의를 통해 명시적으로 답변받은 슬롯 이름 세트.
+                    이 슬롯들은 재질의 시 '모름' 또는 '특이사항 없음'을 선택할 수
+                    있으므로 filled로 본다.
     reference_date는 '어제' 등 상대 날짜 해석 기준일(기본: 오늘).
     """
     _ = reference_date  # rescue_date는 LLM이 reference_date 기준으로 해석
+    answered = answered_slots or set()
     missing: list[str] = []
 
     breed = slots.breed.strip()
     if not breed or breed in {"미상", "불명", "미확인", "알 수 없음"}:
         missing.append("breed")
 
-    if slots.estimated_age.value <= 0 or not _AGE_MENTION_PATTERN.search(source_text):
+    if slots.estimated_age.value <= 0:
+        missing.append("estimated_age")
+    elif "estimated_age" not in answered and not _AGE_MENTION_PATTERN.search(source_text):
         missing.append("estimated_age")
 
     if slots.sex == Sex.UNKNOWN:
         missing.append("sex")
 
-    if not _NEUTER_MENTION_PATTERN.search(source_text):
+    # 중성화: 재질의로 답변받았거나 source_text에 "중성화" 언급이 있으면 filled
+    if "is_neutered" not in answered and not _NEUTER_MENTION_PATTERN.search(source_text):
         missing.append("is_neutered")
 
-    if slots.weight_kg <= 0 or not _WEIGHT_MENTION_PATTERN.search(source_text):
+    if slots.weight_kg <= 0:
+        missing.append("weight_kg")
+    elif "weight_kg" not in answered and not _WEIGHT_MENTION_PATTERN.search(source_text):
         missing.append("weight_kg")
 
     region = slots.rescue_region.strip()
     if not region or _AMBIGUOUS_REGION_PATTERN.search(region):
         missing.append("rescue_region")
 
-    if not _TEMPORAL_MENTION_PATTERN.search(source_text):
+    if "rescue_date" not in answered and not _TEMPORAL_MENTION_PATTERN.search(source_text):
         missing.append("rescue_date")
 
     if not slots.contact_methods:
         missing.append("contact_methods")
 
+    # 외형·건강·성격은 모델상 선택 필드지만, 공고를 내기 전에는 담당자가
+    # 직접 확인한다. 답변에서 '모름'을 선택한 경우에는 answered_slots가
+    # 재질의를 막아 "미상"/빈 배열을 의도적으로 보존한다.
+    appearance = (slots.appearance or "").strip()
+    if "appearance" not in answered and (
+        not appearance or appearance in {"미상", "불명", "미확인", "알 수 없음"}
+    ):
+        missing.append("appearance")
+
+    if "health_conditions" not in answered and not slots.health_conditions:
+        missing.append("health_conditions")
+
+    personality = (slots.personality_notes or "").strip()
+    if "personality_notes" not in answered and (
+        not personality or personality in {"미상", "불명", "미확인", "알 수 없음"}
+    ):
+        missing.append("personality_notes")
+
     return missing
 
 
 def _slot_response_schema() -> dict[str, Any]:
-    """Gemini structured output용 JSON Schema."""
-    schema = AdoptionNoticeSlots.model_json_schema()
-    schema.setdefault("$schema", "https://json-schema.org/draft/2020-12/schema")
+    """Gemini structured output용 JSON Schema (corrected_text 포함)."""
+    slots_schema = AdoptionNoticeSlots.model_json_schema()
     # LLM 추출 단계에서는 미기재 값을 빈 문자열로 허용한다.
     for field_name in ("breed", "rescue_region"):
-        prop = schema["properties"][field_name]
+        prop = slots_schema["properties"][field_name]
         prop.pop("minLength", None)
         prop.pop("pattern", None)
-    schema["properties"]["breed"]["description"] = (
+    slots_schema["properties"]["breed"]["description"] = (
         "품종. 텍스트에 없으면 빈 문자열('')을 반환한다."
     )
-    schema["properties"]["rescue_region"]["description"] = (
+    slots_schema["properties"]["rescue_region"]["description"] = (
         "구조 지역. 텍스트에 없으면 빈 문자열('')을 반환한다."
     )
-    schema["properties"]["contact_methods"]["description"] = (
+    slots_schema["properties"]["contact_methods"]["description"] = (
         "입양 문의 방법 목록. 전화번호·인스타그램·카카오톡 등이 언급되면 "
         "{type: phone|instagram|kakao|other, value: 문자열} 형태로 담는다. "
         "미언급 시 빈 배열([])을 반환한다."
     )
-    return schema
+
+    # slots 필드를 wrapping해서 corrected_text와 함께 반환
+    combined: dict[str, Any] = {
+        "type": "object",
+        "properties": {
+            "corrected_text": {
+                "type": "string",
+                "description": "도메인 용어가 보정된 STT 텍스트. 보정할 내용이 없으면 원문 그대로.",
+            },
+            **slots_schema["properties"],
+        },
+        "required": ["corrected_text"] + list(slots_schema.get("required", [])),
+    }
+    if "$defs" in slots_schema:
+        combined["$defs"] = slots_schema["$defs"]
+    return combined
 
 
 def _normalize_llm_payload(payload: dict[str, Any], reference_date: date) -> dict[str, Any]:
@@ -290,10 +334,11 @@ class SlotExtractor:
         system_instruction: str,
         user_content: str,
         response_schema: dict[str, Any],
+        model: str | None = None,
     ) -> str | None:
         """구조화된 JSON 응답을 생성하고 원문 텍스트를 반환한다."""
         response = self.client.models.generate_content(
-            model=self.model,
+            model=model or self.model,
             contents=user_content,
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,
@@ -305,7 +350,7 @@ class SlotExtractor:
         return response.text
 
     def correct_stt_text(self, text: str) -> str:
-        """STT 텍스트의 도메인 용어 오인식을 문맥 기반으로 보정한다."""
+        """STT 텍스트의 도메인 용어 오인식을 문맥 기반으로 보정한다 (단독 호출용)."""
         text = text.strip()
         if not text:
             return text
@@ -342,52 +387,64 @@ class SlotExtractor:
         reference_date: date | None = None,
         skip_correction: bool = False,
     ) -> SlotExtractionResult:
-        """transcribe된 텍스트에서 슬롯을 추출한다."""
+        """transcribe된 텍스트에서 보정+슬롯 추출을 단일 LLM 호출로 수행한다."""
         raw_text = text.strip()
-        corrected_text = raw_text if skip_correction else self.correct_stt_text(raw_text)
         ref_date = reference_date or korea_today()
 
         field_descriptions = "\n".join(
             f"- {meta.name} ({'필수' if meta.required else '선택'}): {meta.description}"
             for meta in SLOT_FIELD_META
         )
+        vocab_section = _vocab_terms_for_prompt(self.vocab)
 
         system_prompt = (
-            "당신은 유기동물 입양 공고 정보 추출 전문가입니다. "
-            "보호소 실무자의 음성 전사 텍스트에서 입양 공고 슬롯을 추출하세요.\n\n"
-            f"기준일: {ref_date.isoformat()} (상대 날짜 '어제', '그제' 등은 이 날짜 기준)\n\n"
-            "규칙:\n"
+            "당신은 유기동물 보호소 STT 후처리 및 입양 공고 정보 추출 전문가입니다.\n\n"
+            "주어진 음성 전사 텍스트에서 두 가지를 동시에 수행하세요:\n"
+            "1. 도메인 용어 오인식 보정 (corrected_text 필드)\n"
+            "2. 입양 공고 슬롯 추출 (나머지 필드)\n\n"
+            "【보정 규칙】\n"
+            "- 의미를 바꾸지 말고, 오인식된 단어만 교정합니다.\n"
+            "- 용어집에 있는 표준 표기를 우선 사용합니다.\n"
+            "- 예: '심장사상이 음성' → '심장사상충 음성', '슬개골 탈구 이기' → '슬개골 탈구 2기'\n"
+            "- 보정할 내용이 없으면 원문을 그대로 corrected_text에 반환합니다.\n\n"
+            f"{vocab_section}\n\n"
+            f"【슬롯 추출 규칙】\n"
+            f"기준일: {ref_date.isoformat()} (상대 날짜 '어제', '그제' 등은 이 날짜 기준)\n"
             "- 텍스트에 명시되지 않은 값은 추측하지 마세요.\n"
             "- 이름이 언급되지 않으면 name은 null입니다.\n"
             "- species는 동물 종류나 품종으로 명확히 구분할 수 있을 때만 "
             "개는 dog, 고양이는 cat, 그 외는 other로 반환하세요.\n"
             "- 품종 미언급 시 breed는 빈 문자열('')입니다.\n"
             "- 성별 미언급 시 sex는 '미상'입니다.\n"
-            "- 중성화 미언급 시 is_neutered는 false로 두되, "
-            "missing_slots 판별을 위해 텍스트에 없는 정보는 임의로 채우지 마세요.\n"
-            "- 체중 미언급 시 weight_kg는 0입니다.\n"
+            "- 중성화 미언급 시 is_neutered는 false로 둡니다.\n"
+            "- 체중 미언급 시 weight_kg는 0입니다. g/그램 단위는 kg으로 변환하세요 (100g→0.1).\n"
+            "- estimated_age의 한글 숫자를 아라비아 숫자로 변환하세요: 한=1, 두=2, 세=3, 네=4, 다섯=5. "
+            "  복합 표현은 개월로 환산하세요: '1년 2개월' → {value:14, unit:'개월'}. "
+            "  예) '두살' → {value:2, unit:'년'}, '1살 3개월' → {value:15, unit:'개월'}.\n"
             "- 구조 지역 미언급 시 rescue_region은 빈 문자열('')입니다.\n"
             "- 구조 일자 미언급 시 rescue_date는 기준일을 사용합니다.\n"
             "- 전화번호, 인스타그램 아이디, 카카오톡 아이디 등 입양 문의 방법이 언급되면 "
             "contact_methods 리스트에 {type, value} 형태로 담으세요.\n"
             "  - type: phone(전화), instagram(인스타), kakao(카카오톡), other(기타)\n"
-            "  - 예: '연락처 064-710-4805, 카카오 adopt_ai' → "
-            '[{"type":"phone","value":"064-710-4805"},{"type":"kakao","value":"adopt_ai"}]\n'
             "- 문의 방법 미언급 시 contact_methods는 빈 배열([])입니다.\n"
             "- health_conditions는 확인된 질환만 포함하고, 없으면 빈 배열입니다.\n\n"
             f"슬롯 필드:\n{field_descriptions}"
         )
 
+        # Flash 모델로 단일 호출 (보정+추출 통합)
+        flash_model = resolve_model_name(role="askback")  # gemini-2.5-flash
         content = self._generate_json(
             system_instruction=system_prompt,
-            user_content=corrected_text,
+            user_content=raw_text,
             response_schema=_slot_response_schema(),
+            model=flash_model,
         )
         if not content:
             raise RuntimeError("슬롯 추출 LLM 응답이 비어 있습니다.")
 
         try:
             payload = json.loads(content)
+            corrected_text = str(payload.pop("corrected_text", raw_text) or raw_text).strip() or raw_text
             slots = AdoptionNoticeSlots.model_validate(
                 _normalize_llm_payload(payload, ref_date)
             )

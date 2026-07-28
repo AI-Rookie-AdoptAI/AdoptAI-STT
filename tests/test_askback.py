@@ -37,6 +37,9 @@ def _make_slots(**overrides) -> AdoptionNoticeSlots:
         "sex": "수컷",
         "is_neutered": False,
         "weight_kg": 5.0,
+        "appearance": "갈색 단모",
+        "health_conditions": ["특이사항 없음"],
+        "personality_notes": "사람을 잘 따름",
         "rescue_region": "OO동",
         "rescue_date": "2026-07-06",
         "contact_methods": [],
@@ -185,6 +188,21 @@ class TestAskBackLoop:
         assert updated.contact_methods[0].value == "064-710-4805"
         assert "064-710-4805" in source
 
+    def test_update_slots_preserves_explicit_no_health_issues(self) -> None:
+        slots = _make_slots()
+        client = _mock_vertex_client([{"health_conditions": ["특이사항 없음"]}])
+        engine = AskBackEngine(client=client)
+
+        updated, _ = engine.update_slots(
+            slots,
+            "health_conditions",
+            "특이사항 없어요",
+            "믹스견 3살",
+            reference_date=REFERENCE_DATE,
+        )
+
+        assert updated.health_conditions == ["특이사항 없음"]
+
 
 class TestPipeline:
     def test_pipeline_runs_askback_when_missing(self) -> None:
@@ -194,7 +212,7 @@ class TestPipeline:
             "sex": "수컷",
             "is_neutered": False,
             "weight_kg": 5.0,
-            "appearance": None,
+            "appearance": "갈색 단모",
             "health_conditions": ["슬개골 탈구"],
             "personality_notes": "사람 잘 따름",
             "rescue_region": "OO동",

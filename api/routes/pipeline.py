@@ -141,10 +141,12 @@ def answer_pipeline(body: PipelineAnswerRequest) -> PipelineResponse:
     session.rounds += 1
     session.slots = updated_slots
     session.source_text = updated_source
+    session.answered_slots = session.answered_slots | {session.pending_slot}
     missing = detect_missing_slots(
         updated_slots,
         updated_source,
         reference_date=session.reference_date,
+        answered_slots=session.answered_slots,
     )
     session.missing_slots = missing
 

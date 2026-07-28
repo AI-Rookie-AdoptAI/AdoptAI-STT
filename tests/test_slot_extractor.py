@@ -31,6 +31,9 @@ def _make_slots(**overrides) -> AdoptionNoticeSlots:
         "sex": "수컷",
         "is_neutered": False,
         "weight_kg": 5.0,
+        "appearance": "갈색 단모",
+        "health_conditions": ["특이사항 없음"],
+        "personality_notes": "사람을 잘 따름",
         "rescue_region": "OO동",
         "rescue_date": "2026-07-06",
         "contact_methods": [],
@@ -118,7 +121,7 @@ def vocab() -> dict:
 
 
 class TestDetectMissingSlots:
-    def test_sample1_missing_neuter_contact_and_region(self) -> None:
+    def test_sample1_also_confirms_missing_appearance(self) -> None:
         slots = _make_slots()
         missing = detect_missing_slots(
             slots,
@@ -128,10 +131,11 @@ class TestDetectMissingSlots:
         assert "is_neutered" in missing
         assert "rescue_region" in missing
         assert "contact_methods" in missing
+        assert "appearance" in missing
         assert "breed" not in missing
         assert "weight_kg" not in missing
 
-    def test_sample2_complete_required_fields(self) -> None:
+    def test_sample2_also_confirms_missing_optional_details(self) -> None:
         slots = AdoptionNoticeSlots.model_validate(SAMPLE_2_SLOTS)
         missing = detect_missing_slots(
             slots,
@@ -141,6 +145,8 @@ class TestDetectMissingSlots:
         assert "estimated_age" in missing
         assert "contact_methods" not in missing
         assert "is_neutered" not in missing
+        assert "appearance" in missing
+        assert "personality_notes" in missing
 
     def test_sample3_missing_weight_age_date_contact(self) -> None:
         slots = _make_slots(
@@ -160,6 +166,21 @@ class TestDetectMissingSlots:
         assert "rescue_date" in missing
         assert "contact_methods" in missing
         assert "rescue_region" not in missing
+        assert {"appearance", "health_conditions", "personality_notes"} <= set(missing)
+
+    def test_optional_details_can_be_explicitly_confirmed_as_unknown(self) -> None:
+        slots = _make_slots(
+            appearance="미상",
+            health_conditions=[],
+            personality_notes="미상",
+        )
+        missing = detect_missing_slots(
+            slots,
+            "믹스견 3살 수컷 5kg 어제 OO동 구조. 연락처 064-710-4805",
+            reference_date=REFERENCE_DATE,
+            answered_slots={"appearance", "health_conditions", "personality_notes"},
+        )
+        assert not {"appearance", "health_conditions", "personality_notes"} & set(missing)
 
     def test_contact_methods_present_excluded_from_missing(self) -> None:
         slots = _make_slots(
@@ -181,19 +202,27 @@ class TestSlotExtractor:
                 SAMPLE_1,
                 SAMPLE_1_CORRECTED,
                 SAMPLE_1_SLOTS,
-                {"is_neutered", "rescue_region", "contact_methods"},
+                {"is_neutered", "rescue_region", "contact_methods", "appearance"},
             ),
             (
                 SAMPLE_2,
                 SAMPLE_2_CORRECTED,
                 SAMPLE_2_SLOTS,
-                {"estimated_age"},
+                {"estimated_age", "appearance", "personality_notes"},
             ),
             (
                 SAMPLE_3,
                 SAMPLE_3_CORRECTED,
                 SAMPLE_3_SLOTS,
-                {"estimated_age", "weight_kg", "rescue_date", "contact_methods"},
+                {
+                    "estimated_age",
+                    "weight_kg",
+                    "rescue_date",
+                    "contact_methods",
+                    "appearance",
+                    "health_conditions",
+                    "personality_notes",
+                },
             ),
         ],
         ids=["mix_breed_dog", "korean_cat", "maltese_partial"],

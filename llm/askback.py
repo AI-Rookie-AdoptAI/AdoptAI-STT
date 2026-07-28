@@ -25,7 +25,7 @@ from llm.slot_extractor import detect_missing_slots
 from models.slots import AdoptionNoticeSlots, ContactMethod, EstimatedAge, Sex
 from time_utils import korea_today
 
-DEFAULT_MAX_ROUNDS = 5
+DEFAULT_MAX_ROUNDS = 12
 
 # 가장 중요한 누락 슬롯부터 재질의한다.
 SLOT_PRIORITY: tuple[str, ...] = (
@@ -37,6 +37,9 @@ SLOT_PRIORITY: tuple[str, ...] = (
     "rescue_region",
     "rescue_date",
     "contact_methods",
+    "appearance",
+    "health_conditions",
+    "personality_notes",
 )
 
 # 핸즈프리 TTS용 — 짧고 자연스러운 한 문장 (슬롯 목록 나열 금지)
@@ -49,7 +52,9 @@ SLOT_QUESTION_TEMPLATES: dict[str, str] = {
     "rescue_region": "구조 지역을 알려주세요.",
     "rescue_date": "구조 일자를 알려주세요.",
     "contact_methods": "입양 문의 방법을 알려주세요.",
-    "personality_notes": "입양 시 주의사항이 있을까요?",
+    "appearance": "아이의 모색이나 외형 특징을 알려주세요. 잘 모르시면 그렇게 말씀해 주세요.",
+    "health_conditions": "건강 상태나 치료 중인 질환이 있을까요? 특이사항이 없으면 없다고 말씀해 주세요.",
+    "personality_notes": "아이의 성격이나 입양 시 참고할 점을 알려주세요. 잘 모르시면 그렇게 말씀해 주세요.",
 }
 
 _SLOT_UPDATE_SCHEMAS: dict[str, dict[str, Any]] = {
@@ -116,6 +121,26 @@ _SLOT_UPDATE_SCHEMAS: dict[str, dict[str, Any]] = {
             }
         },
         "required": ["contact_methods"],
+    },
+    "appearance": {
+        "type": "object",
+        "properties": {"appearance": {"type": "string"}},
+        "required": ["appearance"],
+    },
+    "health_conditions": {
+        "type": "object",
+        "properties": {
+            "health_conditions": {
+                "type": "array",
+                "items": {"type": "string"},
+            }
+        },
+        "required": ["health_conditions"],
+    },
+    "personality_notes": {
+        "type": "object",
+        "properties": {"personality_notes": {"type": "string"}},
+        "required": ["personality_notes"],
     },
 }
 
@@ -224,7 +249,20 @@ class AskBackEngine:
             f"실무자의 재질의 답변에서 '{slot_name}' 슬롯 값만 추출하세요.\n\n"
             f"기준일: {reference_date.isoformat()} (상대 날짜 '어제' 등은 이 날짜 기준)\n"
             "- 답변에 없는 정보는 추측하지 마세요.\n"
-            "- JSON 스키마 형식에 맞게 반환하세요."
+            "- JSON 스키마 형식에 맞게 반환하세요.\n"
+            "- weight_kg: 반드시 킬로그램(kg) 숫자로 반환. "
+            "  g/그램 단위로 말한 경우 1000으로 나눠 kg으로 변환하세요. "
+            "  예) '100g' → 0.1, '500g' → 0.5, '500그램' → 0.5, '1500g' → 1.5, '2킬로 500' → 2.5\n"
+            "- estimated_age: value는 숫자, unit은 '년'/'개월'/'일' 중 하나. "
+            "  한글 숫자도 변환하세요: 한=1, 두=2, 세=3, 네=4, 다섯=5, 여섯=6. "
+            "  복합 표현은 개월로 환산하세요: '1년 2개월' → {value:14, unit:'개월'}. "
+            "  예) '두살' → {value:2, unit:'년'}, '3개월' → {value:3, unit:'개월'}, "
+            "  '1살 3개월' → {value:15, unit:'개월'}"
+            "\n- appearance/personality_notes: '모름', '잘 모르겠어요', '미상'처럼 "
+            "알 수 없다는 답변은 반드시 '미상'으로 반환하세요."
+            "\n- health_conditions: '특이사항 없음', '건강 문제 없음' 등 이상이 없다는 "
+            "답변은 ['특이사항 없음']으로 반환하세요. '모름', '잘 모르겠어요', '미상'은 "
+            "빈 배열([])로 반환하고, 확인된 질환·검진 결과는 문자열 목록으로 반환하세요."
         )
         response = self.client.models.generate_content(
             model=self.model,
@@ -297,6 +335,7 @@ class AskBackEngine:
         current_source = source_text
         current_missing = list(missing_slots)
         rounds: list[AskBackRound] = []
+        answered_slots: set[str] = set()
 
         for _ in range(max_rounds):
             next_slot = pick_next_slot(current_missing)
@@ -327,10 +366,12 @@ class AskBackEngine:
                 break
 
             rounds.append(AskBackRound(slot_name=next_slot, question=question, answer=answer))
+            answered_slots.add(next_slot)
             current_missing = detect_missing_slots(
                 current_slots,
                 current_source,
                 reference_date=ref_date,
+                answered_slots=answered_slots,
             )
 
             if not current_missing:

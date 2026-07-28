@@ -27,6 +27,7 @@ class PipelineSession:
     pending_slot: str | None
     reference_date: date
     rounds: int = 0
+    answered_slots: set[str] = field(default_factory=set)
     created_at: float = field(default_factory=time.time)
     expires_at: float = 0.0
 
@@ -135,6 +136,7 @@ class RedisSessionStore:
                 "pending_slot": session.pending_slot,
                 "reference_date": session.reference_date.isoformat(),
                 "rounds": session.rounds,
+                "answered_slots": list(session.answered_slots),
                 "created_at": session.created_at,
                 "expires_at": session.expires_at,
             },
@@ -146,6 +148,7 @@ class RedisSessionStore:
         data = json.loads(payload)
         data["slots"] = AdoptionNoticeSlots.model_validate(data["slots"])
         data["reference_date"] = date.fromisoformat(data["reference_date"])
+        data["answered_slots"] = set(data.get("answered_slots", []))
         return PipelineSession(**data)
 
     def create(

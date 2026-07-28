@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from faster_whisper import WhisperModel
 
 from whisper_prompt import WHISPER_PROMPT
 
-MODEL_SIZE = "large-v3"
+MODEL_SIZE = "small"
 LANGUAGE = "ko"
 
 _model: WhisperModel | None = None
@@ -32,6 +33,28 @@ def get_model() -> WhisperModel:
         device, compute_type = _detect_device()
         _model = WhisperModel(MODEL_SIZE, device=device, compute_type=compute_type)
     return _model
+
+
+def _is_hallucination(text: str) -> bool:
+    """Whisper 반복 환각 감지 — 같은 구절이 3회 이상 반복되면 True."""
+    if not text:
+        return False
+    # 2~10자 구절이 3회 이상 연속/비연속 반복되는지 검사
+    for length in range(2, 11):
+        chunks = [text[i:i + length] for i in range(0, len(text) - length, length)]
+        if len(chunks) >= 3:
+            from collections import Counter
+            top_phrase, top_count = Counter(chunks).most_common(1)[0]
+            if top_count >= 3 and top_count / len(chunks) > 0.4:
+                return True
+    # 쉼표 구분 토큰이 절반 이상인 경우 (예: "대구광역시, 대구광역시, ...")
+    tokens = [t.strip() for t in re.split(r"[,，]", text) if t.strip()]
+    if len(tokens) >= 4:
+        from collections import Counter
+        top, count = Counter(tokens).most_common(1)[0]
+        if count / len(tokens) > 0.5:
+            return True
+    return False
 
 
 def transcribe(
@@ -59,5 +82,18 @@ def transcribe(
         str(path),
         language=LANGUAGE,
         initial_prompt=prompt,
+        beam_size=1,
+        best_of=1,
+        temperature=0.0,
+        # 환각 억제: 이전 세그먼트 조건화 끊기 + 무음/압축 임계값
+        condition_on_previous_text=False,
+        no_speech_threshold=0.6,
+        compression_ratio_threshold=1.35,
+        log_prob_threshold=-1.0,
     )
-    return "".join(segment.text for segment in segments).strip()
+    result = "".join(segment.text for segment in segments).strip()
+
+    if _is_hallucination(result):
+        return ""
+
+    return result

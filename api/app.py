@@ -10,6 +10,7 @@ from api.routes.notice import router as notice_router
 from api.routes.pipeline import router as pipeline_router
 from api.routes.slots import router as slots_router
 from api.routes.stt import router as stt_router
+from api.routes.tts import router as tts_router
 
 app = FastAPI(
     title="AdoptAI",
@@ -32,6 +33,7 @@ app.include_router(slots_router)
 app.include_router(stt_router)
 app.include_router(pipeline_router)
 app.include_router(notice_router)
+app.include_router(tts_router)
 
 
 @app.get("/health")

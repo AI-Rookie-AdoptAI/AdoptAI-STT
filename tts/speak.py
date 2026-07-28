@@ -3,11 +3,43 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import subprocess
 import sys
 import tempfile
 import threading
 from pathlib import Path
+
+
+def clean_for_tts(text: str) -> str:
+    """TTS 전 텍스트에서 이모티콘·마크다운 등 읽히면 어색한 요소를 제거한다."""
+    # 마크다운 굵게/기울임 (**text**, *text*, __text__, _text_)
+    text = re.sub(r"\*{1,3}(.*?)\*{1,3}", r"\1", text)
+    text = re.sub(r"_{1,2}(.*?)_{1,2}", r"\1", text)
+    # 마크다운 헤딩 (#, ##, ###)
+    text = re.sub(r"^#{1,6}\s+", "", text, flags=re.MULTILINE)
+    # 인라인 코드/코드블록
+    text = re.sub(r"`{1,3}.*?`{1,3}", "", text, flags=re.DOTALL)
+    # 이모티콘 (유니코드 이모지 범위)
+    text = re.sub(
+        r"[\U0001F300-\U0001F9FF"   # 일반 이모지
+        r"\U00002600-\U000027BF"    # 기타 기호
+        r"\U0001FA00-\U0001FAFF"    # 추가 이모지
+        r"☀-➿"            # 잡다한 기호
+        r"︀-️"            # 변형 선택자
+        r"‍"                   # 제로너비 결합자
+        r"]+",
+        "",
+        text,
+    )
+    # 마크다운 링크 [text](url) → text
+    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    # 수평선 ---
+    text = re.sub(r"^[-*_]{3,}\s*$", "", text, flags=re.MULTILINE)
+    # 연속 공백/줄바꿈 정리
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    return text.strip()
 
 DEFAULT_VOICE = "ko-KR-SunHiNeural"
 
@@ -40,6 +72,22 @@ async def _synthesize_to_file(text: str, out_path: Path, *, voice: str) -> None:
 
     communicate = edge_tts.Communicate(text.strip(), voice)
     await communicate.save(str(out_path))
+
+
+async def synthesize_to_bytes(text: str, *, voice: str = DEFAULT_VOICE) -> bytes:
+    """텍스트를 TTS로 합성하고 MP3 바이트를 반환한다. HTTP 응답용."""
+    import edge_tts
+
+    text = clean_for_tts(text)
+    if not text:
+        return b""
+
+    audio_chunks: list[bytes] = []
+    communicate = edge_tts.Communicate(text, voice)
+    async for chunk in communicate.stream():
+        if chunk["type"] == "audio":
+            audio_chunks.append(chunk["data"])
+    return b"".join(audio_chunks)
 
 
 def _play_audio_file(path: Path) -> None:

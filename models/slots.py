@@ -123,8 +123,8 @@ SLOT_FIELD_META: list[SlotFieldMeta] = [
         name="health_conditions",
         required=False,
         type="array",
-        description="건강 상태 및 확인된 질환명 목록. 건강할 경우 빈 배열",
-        examples=[[], ["심장사상충"], ["피부병", "슬개골 탈구"]],
+        description="건강 상태 및 확인된 질환명 목록. 건강 이상이 없다고 확인되면 '특이사항 없음'을 담을 수 있다.",
+        examples=[[], ["특이사항 없음"], ["심장사상충"], ["피부병", "슬개골 탈구"]],
     ),
     SlotFieldMeta(
         name="personality_notes",
@@ -267,8 +267,8 @@ class AdoptionNoticeSlots(BaseModel):
         list[str],
         Field(
             default_factory=list,
-            description="건강 상태 및 확인된 질환명 목록. 건강할 경우 빈 배열",
-            examples=[[], ["심장사상충"], ["피부병", "슬개골 탈구"]],
+            description="건강 상태 및 확인된 질환명 목록. 건강 이상이 없다고 확인되면 '특이사항 없음'을 담을 수 있다.",
+            examples=[[], ["특이사항 없음"], ["심장사상충"], ["피부병", "슬개골 탈구"]],
         ),
     ]
     personality_notes: Annotated[

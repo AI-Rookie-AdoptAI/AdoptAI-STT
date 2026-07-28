@@ -39,8 +39,10 @@ def _validate_audio_filename(filename: str | None) -> str:
 
 
 def _validate_audio_content_type(content_type: str | None) -> None:
-    if content_type and content_type.lower() not in _AUDIO_CONTENT_TYPES:
-        raise HTTPException(status_code=415, detail="지원하지 않는 오디오 MIME 형식입니다.")
+    if content_type:
+        base = content_type.lower().split(";")[0].strip()
+        if base not in _AUDIO_CONTENT_TYPES:
+            raise HTTPException(status_code=415, detail="지원하지 않는 오디오 MIME 형식입니다.")
 
 
 async def _save_upload(file: UploadFile, suffix: str) -> Path:
@@ -93,9 +95,6 @@ async def transcribe_audio(
     finally:
         if tmp_path is not None:
             tmp_path.unlink(missing_ok=True)
-
-    if not stt_text.strip():
-        raise HTTPException(status_code=422, detail="전사 결과가 비어 있습니다.")
 
     return SttTranscribeResponse(stt_text=stt_text, use_prompt=use_prompt)
 
