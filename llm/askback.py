@@ -57,6 +57,11 @@ SLOT_QUESTION_TEMPLATES: dict[str, str] = {
     "personality_notes": "아이의 성격이나 입양 시 참고할 점을 알려주세요. 잘 모르시면 그렇게 말씀해 주세요.",
 }
 
+INITIAL_GUIDE_TEXT = (
+    "품종, 나이, 성별, 체중, 구조 지역, 보호소 연락처를 "
+    "말씀해주시면 바로 공고를 작성해드릴게요!"
+)
+
 _SLOT_UPDATE_SCHEMAS: dict[str, dict[str, Any]] = {
     "breed": {
         "type": "object",
@@ -166,6 +171,12 @@ class AskBackResult:
     stopped_reason: str = "no_missing"
 
 
+def _normalize_empty_required_string(value: Any) -> str:
+    """필수 문자열 슬롯의 빈 값은 Pydantic 통과용 placeholder로 치환한다."""
+    text = str(value or "").strip()
+    return text or "미상"
+
+
 def pick_next_slot(missing_slots: list[str]) -> str | None:
     """누락 슬롯 중 우선순위가 가장 높은 항목을 반환한다."""
     if not missing_slots:
@@ -189,6 +200,11 @@ def generate_questions(missing_slots: list[str]) -> list[tuple[str, str]]:
     ordered = [name for name in SLOT_PRIORITY if name in missing_slots]
     extras = [name for name in missing_slots if name not in SLOT_PRIORITY]
     return [(name, generate_question(name)) for name in ordered + extras]
+
+
+def get_initial_guide() -> str:
+    """슬롯 추출 전에 실무자에게 보여줄 초기 안내 문구를 반환한다."""
+    return INITIAL_GUIDE_TEXT
 
 
 class AskBackEngine:
@@ -312,6 +328,9 @@ class AskBackEngine:
             ]
         else:
             data[slot_name] = parsed[slot_name]
+
+        if slot_name in {"breed", "rescue_region"}:
+            data[slot_name] = _normalize_empty_required_string(data.get(slot_name))
 
         updated = AdoptionNoticeSlots.model_validate(data)
         extended_source = f"{source_text.strip()} {answer.strip()}".strip()

@@ -78,8 +78,7 @@ class TestVoiceSessionFlow:
         }
         client = _mock_vertex(
             [
-                {"corrected_text": freeform},
-                extract_slots,
+                {"corrected_text": freeform, **extract_slots},
                 {"sex": "수컷"},
                 {"contact_methods": [{"type": "phone", "value": "064-710-4805"}]},
                 # notice
@@ -124,6 +123,7 @@ class TestVoiceSessionFlow:
         stt_turns = iter(
             [
                 freeform,
+                "네 맞아요",
                 "수컷이에요",
                 "문의는 064-710-4805 입니다",
             ]
@@ -152,8 +152,12 @@ class TestVoiceSessionFlow:
 
         # 안내 TTS가 먼저
         assert spoken[:4] == list(INTRO_LINES)
+        # 요약 확인 TTS가 재질문보다 먼저
+        assert result.confirmation is not None
+        assert spoken[4] == result.confirmation
+        assert result.confirmation_answer == "네 맞아요"
         # 재질문은 누락 슬롯만 (성별, 문의 등)
-        ask_texts = spoken[4:]
+        ask_texts = spoken[5:]
         assert any("성별" in t for t in ask_texts)
         assert result.freeform_text == freeform
         assert result.completed

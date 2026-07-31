@@ -23,6 +23,7 @@ from llm.askback import (
     generate_question,
     pick_next_slot,
 )
+from llm.confirmation import build_slot_confirmation, is_affirmative
 from llm.faithfulness_checker import FaithfulnessChecker, FaithfulnessResult, check_faithfulness
 from llm.notice_generator import GeneratedNotice, NoticeGenerator, generate_notice
 from llm.slot_extractor import SlotExtractor, detect_missing_slots
@@ -53,6 +54,8 @@ class VoiceSessionResult:
     corrected_text: str
     slots: AdoptionNoticeSlots
     missing_slots: list[str]
+    confirmation: str | None = None
+    confirmation_answer: str | None = None
     askback_rounds: list[AskBackRound] = field(default_factory=list)
     completed: bool = False
     notice: GeneratedNotice | None = None
@@ -77,6 +80,7 @@ def run_voice_session(
     speak_fn: SpeakFn | None = None,
     listen_fn: ListenFn | None = None,
     skip_intro: bool = False,
+    confirm_slots: bool = True,
     generate_notice_on_complete: bool = True,
     extractor: SlotExtractor | None = None,
     askback: AskBackEngine | None = None,
@@ -88,6 +92,7 @@ def run_voice_session(
 
     순서 (필수):
       TTS 안내 → (TTS 종료) → STT 자유 발화 → 슬롯 추출
+      → (선택) 짧은 확인 TTS → STT 긍정/수정
       → 누락 시 [TTS 질문 → STT 답변 → 슬롯 갱신] 반복
       → 완료 시 공고 생성 + Faithfulness
 
@@ -120,6 +125,24 @@ def run_voice_session(
     missing = _filter_stt_missing(list(extraction.missing_slots))
     rounds: list[AskBackRound] = []
     answered_slots: set[str] = set()
+    confirmation: str | None = None
+    confirmation_answer: str | None = None
+
+    # 짧은 확인 TTS — 들은 내용을 한 문장으로 되묻고 수정 기회를 준다
+    if confirm_slots:
+        confirmation = build_slot_confirmation(slots)
+        if confirmation:
+            do_speak(confirmation)
+            confirmation_answer = do_listen().strip()
+            if confirmation_answer and not is_affirmative(confirmation_answer):
+                merged = f"{source_text}\n{confirmation_answer}"
+                try:
+                    corrected = worker.extract_slots(merged, reference_date=ref_date)
+                    slots = corrected.slots
+                    source_text = corrected.corrected_text
+                    missing = _filter_stt_missing(list(corrected.missing_slots))
+                except Exception:
+                    pass
 
     for _ in range(max_rounds):
         next_slot = pick_next_slot(missing)
@@ -164,6 +187,8 @@ def run_voice_session(
         corrected_text=source_text,
         slots=slots,
         missing_slots=missing,
+        confirmation=confirmation,
+        confirmation_answer=confirmation_answer,
         askback_rounds=rounds,
         completed=completed,
     )
@@ -194,6 +219,8 @@ def _demo() -> int:
             "사람을 정말 좋아하고 산책을 좋아합니다. "
             "중성화는 되어 있고 체중은 4kg, 어제 대현동에서 구조했어요. "
             "문의는 064-710-4805 로 주세요.",
+            # 요약 확인
+            "네 맞아요",
             # 혹시 남는 슬롯용
             "수컷이에요",
             "064-710-4805",
@@ -225,6 +252,8 @@ def _demo() -> int:
 
     print(f"\n안내 TTS 문장 수: {len(result.intro_lines)}")
     print(f"자유 발화: {result.freeform_text}")
+    print(f"확인 TTS: {result.confirmation}")
+    print(f"확인 답변: {result.confirmation_answer}")
     print(f"재질문 횟수: {len(result.askback_rounds)}")
     for idx, round_ in enumerate(result.askback_rounds, start=1):
         print(f"  {idx}. [{round_.slot_name}] {round_.question} → {round_.answer}")

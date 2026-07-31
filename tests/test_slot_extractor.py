@@ -122,7 +122,7 @@ def vocab() -> dict:
 
 class TestDetectMissingSlots:
     def test_sample1_also_confirms_missing_appearance(self) -> None:
-        slots = _make_slots()
+        slots = AdoptionNoticeSlots.model_validate(SAMPLE_1_SLOTS)
         missing = detect_missing_slots(
             slots,
             SAMPLE_1_CORRECTED,
@@ -149,13 +149,7 @@ class TestDetectMissingSlots:
         assert "personality_notes" in missing
 
     def test_sample3_missing_weight_age_date_contact(self) -> None:
-        slots = _make_slots(
-            breed="말티즈",
-            estimated_age={"value": 0, "unit": "년"},
-            weight_kg=0,
-            rescue_region="경남 창원시 성산구 대방동",
-            rescue_date="2026-07-07",
-        )
+        slots = AdoptionNoticeSlots.model_validate(SAMPLE_3_SLOTS)
         missing = detect_missing_slots(
             slots,
             SAMPLE_3_CORRECTED,
@@ -236,8 +230,7 @@ class TestSlotExtractor:
     ) -> None:
         client = _mock_client(
             [
-                {"corrected_text": corrected},
-                slots_payload,
+                {"corrected_text": corrected, **slots_payload},
             ]
         )
         extractor = SlotExtractor(client=client, model="gemini-2.5-flash")
@@ -250,7 +243,7 @@ class TestSlotExtractor:
         assert result.slots.weight_kg == slots_payload["weight_kg"]
         assert result.slots.health_conditions == slots_payload["health_conditions"]
         assert set(result.missing_slots) == expected_missing
-        assert client.models.generate_content.call_count == 2
+        assert client.models.generate_content.call_count == 1
 
     def test_domain_correction_fixes_heartworm_term(self) -> None:
         client = _mock_client([{"corrected_text": "심장사상충 음성"}])
@@ -286,9 +279,9 @@ class TestSlotExtractor:
                     "corrected_text": (
                         "심장사상충 음성이고요, 슬개골 탈구 있어요. "
                         "추정 나이는 개월령으로 4개월령 정도 됩니다."
-                    )
+                    ),
+                    **sparse_slots,
                 },
-                sparse_slots,
             ]
         )
         extractor = SlotExtractor(client=client, model="gemini-2.5-flash")
@@ -318,8 +311,7 @@ class TestSlotExtractor:
         }
         client = _mock_client(
             [
-                {"corrected_text": utterance},
-                slots_payload,
+                {"corrected_text": utterance, **slots_payload},
             ]
         )
         extractor = SlotExtractor(client=client, model="gemini-2.5-flash")

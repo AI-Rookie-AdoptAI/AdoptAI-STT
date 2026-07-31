@@ -45,8 +45,8 @@ class PipelineSession:
 
     @property
     def ready_for_notice(self) -> bool:
-        """모든 필수 슬롯이 실제로 채워진 경우에만 공고 생성 가능."""
-        return not self.missing_slots
+        """필수 슬롯이 채워지고 확인·재질문 대기 상태가 아닐 때만 공고 생성 가능."""
+        return not self.missing_slots and self.pending_slot is None
 
 
 class SessionStore:

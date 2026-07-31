@@ -12,6 +12,12 @@ from whisper_prompt import WHISPER_PROMPT
 MODEL_SIZE = "small"
 LANGUAGE = "ko"
 
+# 보호소 배경소음(짖음 등) 대응 기본값
+DEFAULT_VAD_FILTER = True
+DEFAULT_CONDITION_ON_PREVIOUS_TEXT = False
+DEFAULT_NO_SPEECH_THRESHOLD = 0.6
+DEFAULT_HALLUCINATION_SILENCE_THRESHOLD = 0.5
+
 _model: WhisperModel | None = None
 
 
@@ -62,12 +68,19 @@ def transcribe(
     *,
     use_prompt: bool = True,
     initial_prompt: str | None = None,
+    vad_filter: bool = DEFAULT_VAD_FILTER,
+    condition_on_previous_text: bool = DEFAULT_CONDITION_ON_PREVIOUS_TEXT,
+    no_speech_threshold: float = DEFAULT_NO_SPEECH_THRESHOLD,
+    hallucination_silence_threshold: float | None = DEFAULT_HALLUCINATION_SILENCE_THRESHOLD,
 ) -> str:
     """
     음성 파일을 transcribe하고 텍스트를 반환한다.
 
     use_prompt=True이면 whisper_prompt.WHISPER_PROMPT를 initial_prompt로 주입한다.
     initial_prompt를 직접 넘기면 해당 값을 우선 사용한다.
+
+    기본값으로 Silero VAD(vad_filter)와 이전 문맥 비의존(condition_on_previous_text=False)을
+    켜 두어, 짖음·침묵 구간의 환청을 줄인다.
     """
     path = Path(audio_path)
     if not path.is_file():
@@ -85,9 +98,10 @@ def transcribe(
         beam_size=1,
         best_of=1,
         temperature=0.0,
-        # 환각 억제: 이전 세그먼트 조건화 끊기 + 무음/압축 임계값
-        condition_on_previous_text=False,
-        no_speech_threshold=0.6,
+        vad_filter=vad_filter,
+        condition_on_previous_text=condition_on_previous_text,
+        no_speech_threshold=no_speech_threshold,
+        hallucination_silence_threshold=hallucination_silence_threshold,
         compression_ratio_threshold=1.35,
         log_prob_threshold=-1.0,
     )

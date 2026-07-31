@@ -188,7 +188,19 @@ class TestPipelineFlow:
                 data = start.json()
                 session_id = data["session_id"]
                 assert data["completed"] is False
+                assert data["pending_slot"] == "_confirm"
                 assert data["question"] is not None
+                assert "맞나요?" in data["question"]
+                assert data["confirmation"] == data["question"]
+
+                confirm = client.post(
+                    "/pipeline/answer",
+                    json={"session_id": session_id, "answer": "네 맞아요"},
+                )
+                assert confirm.status_code == 200
+                confirm_data = confirm.json()
+                assert confirm_data["pending_slot"] == "is_neutered"
+                assert confirm_data["question"] is not None
 
                 answer = client.post(
                     "/pipeline/answer",
@@ -246,11 +258,12 @@ class TestSttEndpoint:
             mock_start.return_value = MagicMock(
                 session_id="sess-1",
                 completed=False,
-                question="중성화?",
+                question="믹스견 수컷 3살으로 들었어요. 맞나요?",
                 slots=AdoptionNoticeSlots.model_validate(SAMPLE_SLOTS),
                 corrected_text="믹스견 3살 수컷",
                 missing_slots=["is_neutered"],
-                pending_slot="is_neutered",
+                pending_slot="_confirm",
+                confirmation="믹스견 수컷 3살으로 들었어요. 맞나요?",
                 ready_for_notice=False,
                 ttl_remaining_seconds=3600,
             )

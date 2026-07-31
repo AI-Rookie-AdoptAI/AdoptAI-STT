@@ -29,7 +29,12 @@ sequenceDiagram
   FE->>API: POST /stt/transcribe-and-start (audio)
   API->>SE: extract_slots(stt_text)
   SE-->>API: slots, missing_slots
-  API-->>FE: session_id, slots, missing_slots, question?
+  API-->>FE: session_id, pending_slot=_confirm, confirmation/question
+
+  Note over FE: 요약 확인 TTS
+  FE->>FE: TTS(confirmation) → 마이크 ON → 답변 녹음
+  FE->>API: POST /pipeline/answer {session_id, answer}
+  API-->>FE: slots, missing_slots, question?
 
   alt question != null (누락 슬롯 있음)
     loop 필수 슬롯이 채워질 때까지
@@ -50,8 +55,9 @@ sequenceDiagram
 
 | 단계 | 프론트 동작 | API |
 |------|-------------|-----|
-| 0 | TTS 안내 4문장 재생 (아래 문구 권장) | 없음 |
+| 0 | TTS 안내 4문장 + `get_initial_guide()` 재생 (아래 문구) | 없음 |
 | 1 | 자유 발화 녹음 | `POST /stt/transcribe-and-start` |
+| 1b | `pending_slot="_confirm"`이면 요약 확인 TTS → 답변 녹음 ("네 맞아요" 또는 수정) | `POST /pipeline/answer` |
 | 2a | 응답의 `question`을 TTS 재생 → 답변 녹음 | `POST /pipeline/answer` (반복) |
 | 2b | `question == null` 이면 재질문 종료 | — |
 | 3 | 공고 생성 요청 | `POST /pipeline/complete` |
@@ -63,6 +69,12 @@ sequenceDiagram
 3. 입양 공고 작성에 필요한 정보를 자유롭게 말씀해주세요.  
 4. 부족한 정보는 제가 추가로 질문드리겠습니다.
 
+**초기 안내 (슬롯 추출 전, 권장)** — `llm/askback.py`의 `get_initial_guide()`:
+
+> 품종, 나이, 성별, 체중, 구조 지역, 보호소 연락처를 말씀해주시면 바로 공고를 작성해드릴게요!
+
+위 4문장 뒤에 재생하거나, FE에서 동일 문구를 TTS로 읽어주면 됩니다.
+
 **대안 (프론트가 자체 STT를 쓰는 경우)**  
 녹음 → 자체 전사 후 `POST /pipeline/start` `{ "stt_text": "..." }` → 이후는 동일하게 `/answer` → `/complete`.
 
@@ -71,8 +83,9 @@ sequenceDiagram
 ## 전체 흐름 (요약)
 
 ```
-[FE TTS 안내] → [FE 자유 발화 녹음]
+[FE TTS 안내 + get_initial_guide()] → [FE 자유 발화 녹음]
   → POST /stt/transcribe-and-start  (또는 /pipeline/start)
+  → pending_slot=_confirm 이면 요약 확인 TTS → POST /pipeline/answer
   → question 있으면 FE TTS + 녹음 → POST /pipeline/answer (반복)
   → POST /pipeline/complete
   → 공고문 + Faithfulness
@@ -130,16 +143,17 @@ uv run uvicorn api.app:app --host 0.0.0.0 --port 8000 --reload
 | `corrected_text` | string | 도메인 보정된 텍스트 |
 | `slots` | object | 현재까지 채워진 `AdoptionNoticeSlots` |
 | `missing_slots` | string[] | 아직 부족한 **필수** 슬롯 이름 목록 |
-| `question` | string \| null | 다음에 TTS로 읽을 재질문 문장. `null`이면 재질문 없음 |
-| `completed` | bool | `missing_slots`가 비었으면 `true` |
-| `ready_for_notice` | bool | 공고 생성 가능 여부 (`pending` 재질문 없을 때) |
+| `pending_slot` | string \| null | 다음 처리 대상. `"_confirm"`이면 요약 확인 단계, 그 외는 재질의 슬롯명 |
+| `confirmation` | string \| null | 요약 확인 TTS 문구. `_confirm` 단계에서는 `question`과 동일 |
+| `question` | string \| null | 다음에 TTS로 읽을 문장 (확인 또는 재질문). `null`이면 재질문 없음 |
+| `completed` | bool | `missing_slots`가 비고 `pending_slot`이 없으면 `true` |
+| `ready_for_notice` | bool | 공고 생성 가능 여부 (`pending` 재질문·확인 없을 때) |
 | `ttl_remaining_seconds` | int | 세션 남은 TTL |
 
-`question`은 `AskBackEngine`의 `generate_question(pending_slot)` 결과입니다. 예:
+`question`은 다음 중 하나입니다.
 
-- `"성별을 알려주세요."`
-- `"중성화 여부를 알려주세요."`
-- `"입양 문의 방법을 알려주세요."`
+- **요약 확인** (`pending_slot="_confirm"`): `"다음처럼 들었어요. 푸들 수컷 3살, 4kg, 대현동. 맞나요?"`
+- **재질의** (`AskBackEngine.generate_question`): 예) `"성별을 알려주세요."`, `"중성화 여부를 알려주세요."`
 
 ### 1) 첫 자유 발화 후 응답
 
@@ -151,7 +165,7 @@ file: (자유 발화 오디오)
 use_prompt: true
 ```
 
-**누락 슬롯이 있을 때 예시:**
+**요약 확인 단계 (일반적 — 슬롯이 하나라도 채워진 경우):**
 
 ```json
 {
@@ -159,24 +173,38 @@ use_prompt: true
   "use_prompt": true,
   "session_id": "a1b2c3d4-...",
   "completed": false,
-  "question": "성별을 알려주세요.",
-  "slots": {
-    "breed": "푸들",
-    "estimated_age": {"value": 3, "unit": "년"},
-    "sex": "미상",
-    "is_neutered": true,
-    "weight_kg": 0,
-    "rescue_region": "대현동",
-    "rescue_date": "2026-07-21",
-    "contact_methods": [],
-    "appearance": null,
-    "health_conditions": [],
-    "personality_notes": null
-  },
+  "pending_slot": "_confirm",
+  "confirmation": "다음처럼 들었어요. 푸들 3살, 대현동. 맞나요?",
+  "question": "다음처럼 들었어요. 푸들 3살, 대현동. 맞나요?",
+  "slots": { "...": "..." },
   "corrected_text": "이름은 초코이고 3살 푸들이에요. ...",
   "missing_slots": ["sex", "weight_kg", "contact_methods"],
   "ready_for_notice": false,
   "ttl_remaining_seconds": 3600
+}
+```
+
+프론트 동작:
+
+1. `confirmation`(또는 `question`)을 TTS로 재생  
+2. TTS 종료 후 마이크 ON → `"네 맞아요"` 또는 수정 발화 녹음  
+3. `/pipeline/answer`로 전송  
+   - 긍정: 다음 `question`(누락 슬롯 재질문) 또는 `ready_for_notice: true`  
+   - 수정: 원문+수정 발화로 슬롯 재추출 후 누락 슬롯 재질문
+
+**누락 슬롯 재질문 예시 (`/pipeline/answer` 확인 이후):**
+
+```json
+{
+  "session_id": "a1b2c3d4-...",
+  "completed": false,
+  "pending_slot": "sex",
+  "question": "성별을 알려주세요.",
+  "missing_slots": ["sex", "weight_kg", "contact_methods"],
+  "ready_for_notice": false,
+  "slots": { "...": "..." },
+  "corrected_text": "...",
+  "ttl_remaining_seconds": 3590
 }
 ```
 
@@ -216,6 +244,9 @@ Content-Type: application/json
 ```
 
 `answer`는 사용자가 말한 자연어 문자열입니다. AskBackEngine이 해당 `pending_slot` 값으로 파싱·병합합니다.
+
+- `pending_slot="_confirm"`: `"네 맞아요"` 등 긍정 → 확인 완료 후 누락 슬롯 재질문으로 진행. 부정·수정 발화 → 원문+수정으로 슬롯 재추출.
+- 그 외 슬롯명: 해당 필드만 갱신. `breed`/`rescue_region`이 빈 문자열이면 내부적으로 `"미상"` placeholder로 정규화한 뒤 `missing_slots`에 남깁니다.
 
 **다음 누락이 남아 있을 때:**
 
@@ -325,7 +356,9 @@ use_prompt: true
 
 ### 2. 재질의 루프
 
-`completed: false` 이고 `question`이 있으면 → TTS로 `question` 재생 → 답변 녹음 →:
+`pending_slot="_confirm"`이면 먼저 요약 확인 TTS → `/pipeline/answer` 1회.
+
+그다음 `completed: false` 이고 `question`이 있으면 → TTS로 `question` 재생 → 답변 녹음 →:
 
 ```http
 POST /pipeline/answer
@@ -404,6 +437,14 @@ GET /pipeline/status/{session_id}
 |------|----------|--------------|------|
 | GPU 있음 | `cuda` | `float16` | **권장** — 실시간에 가까운 속도 |
 | GPU 없음 | `cpu` | `int8` | 동작 가능, 느림 (수십 초~) |
+
+**보호소 배경소음 대응** (`stt/transcribe.py` 기본값):
+
+- `vad_filter=True` — Silero VAD로 비음성 구간 제외
+- `condition_on_previous_text=False` — 환청 감소
+- `hallucination_silence_threshold=0.5`, `no_speech_threshold=0.6`
+
+TTS 재생 중에는 마이크(STT)를 켜지 마세요. FE에서 녹음 타이밍을 제어합니다.
 
 - STT API(`POST /stt/*`)를 쓰는 서버에 **NVIDIA GPU + CUDA**가 있으면 응답 속도가 크게 개선됩니다.
 - STT를 별도 마이크로서비스로 분리할 경우, GPU 서버에 STT만 배치하고 LLM API 서버는 CPU만으로도 충분합니다.

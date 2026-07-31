@@ -38,6 +38,10 @@ class PipelineResponse(BaseModel):
     corrected_text: str
     missing_slots: list[str] = Field(default_factory=list)
     pending_slot: str | None = None
+    confirmation: str | None = Field(
+        default=None,
+        description="자유 발화 요약 확인 TTS 문구. pending_slot=_confirm 일 때 question과 동일",
+    )
     ready_for_notice: bool = False
     ttl_remaining_seconds: int = 0
 
@@ -72,5 +76,6 @@ class SttTranscribeAndStartResponse(SttTranscribeResponse):
     corrected_text: str
     missing_slots: list[str] = Field(default_factory=list)
     pending_slot: str | None = None
+    confirmation: str | None = None
     ready_for_notice: bool = False
     ttl_remaining_seconds: int = 0

@@ -2,12 +2,12 @@
 
 유기동물 입양 공고 자동 생성 파이프라인.
 
-**핸즈프리 음성**: TTS 안내 → 자유 발화 STT → 슬롯 추출 → (누락만) TTS 재질문 → 공고 생성
+**핸즈프리 음성**: TTS 안내 → 자유 발화 STT → 슬롯 추출 → 요약 확인 → (누락만) TTS 재질문 → 공고 생성
 
 | 단계 | 모듈 | 기술 |
 |------|------|------|
 | TTS 안내/재질문 | `tts/speak.py` | edge-tts (ko-KR) |
-| STT | `stt/transcribe.py`, `stt/listen.py` | faster-whisper large-v3 |
+| STT | `stt/transcribe.py`, `stt/listen.py` | faster-whisper large-v3 (기본 VAD·환청 완화) |
 | 슬롯 추출 | `llm/slot_extractor.py` | Vertex AI Gemini (`SLOT_MODEL`, 기본 flash) |
 | 재질의 | `llm/askback.py` | Gemini (`ASKBACK_MODEL`, 기본 flash) — 누락 슬롯만 |
 | 음성 세션 | `llm/voice_session.py` | TTS↔STT 순차 오케스트레이션 |
@@ -24,6 +24,7 @@
 ```
 FE: TTS 안내 → 자유 발화 녹음
   → POST /stt/transcribe-and-start
+  → (pending_slot=_confirm) FE: TTS(confirmation) → 녹음 → POST /pipeline/answer
   → (question 있으면) FE: TTS(question) → 녹음 → POST /pipeline/answer  (반복)
   → POST /pipeline/complete
 ```
@@ -31,9 +32,11 @@ FE: TTS 안내 → 자유 발화 녹음
 | 응답 필드 | 프론트 동작 |
 |-----------|-------------|
 | `question` (string) | TTS로 읽고 답변 녹음 후 `/pipeline/answer` |
+| `pending_slot: "_confirm"` | 자유 발화 **요약 확인** 단계. `question`/`confirmation`을 TTS → 긍정("네 맞아요") 또는 수정 발화 후 `/answer` |
 | `question: null` + `ready_for_notice: true` | `/pipeline/complete` 호출 |
 | `missing_slots` | 아직 부족한 필수 슬롯 이름 목록 (참고용) |
 | `session_id` | `/answer`, `/complete`에 그대로 전달 |
+| `confirmation` | 요약 확인 문구 (확인 단계에서는 `question`과 동일) |
 
 `run_voice_session()`은 로컬 데모 전용이며 **API에서 호출되지 않습니다**.
 
@@ -43,6 +46,24 @@ uv run python llm/voice_session.py
 ```
 
 프론트에서 받는 항목(보호소명·보호시작일·접종·건강검진 등)은 STT/재질문 대상이 아닙니다.
+
+**초기 안내 TTS (권장)**: `llm/askback.py`의 `get_initial_guide()` — 슬롯 추출 전 실무자에게 필요한 정보를 짧게 안내합니다.
+
+```
+품종, 나이, 성별, 체중, 구조 지역, 보호소 연락처를 말씀해주시면 바로 공고를 작성해드릴게요!
+```
+
+기존 4문장 안내(`tts/speak.py`의 `INTRO_LINES`) 뒤에 재생하거나, FE에서 동일 문구를 TTS로 읽어주면 됩니다.
+
+### STT (보호소 배경소음 대응)
+
+`stt/transcribe.py` 기본값:
+
+- `vad_filter=True` — Silero VAD로 비음성 구간(짖음·침묵) 제외
+- `condition_on_previous_text=False` — 이전 문맥 의존 환청 감소
+- `hallucination_silence_threshold=0.5`, `no_speech_threshold=0.6`
+
+보호소 현장에서는 마이크를 담당자 입 가까이 두고, TTS 재생 중에는 STT를 시작하지 않는 것이 중요합니다.
 
 ### 프론트 ↔ STT/AI API Contract (요약)
 
@@ -141,10 +162,10 @@ GET  /pipeline/status/{id}            # 세션 상태
 # 슬롯 추출 데모
 uv run python llm/slot_extractor.py
 
-# 핸즈프리 음성 세션 데모 (speak/listen 콜백 시뮬레이션)
+# 핸즈프리 음성 세션 데모 (speak/listen 콜백 시뮬레이션, 요약 확인 포함)
 uv run python llm/voice_session.py
 
-# 전체 파이프라인 데모 (텍스트 자유 발화 → 누락만 재질의 → 공고)
+# 전체 파이프라인 데모 (텍스트 자유 발화 → 요약 확인 → 누락만 재질의 → 공고)
 uv run python llm/pipeline.py
 
 # 플랫폼별 공고문 생성 데모
@@ -157,7 +178,12 @@ uv run python evaluation/e2e_test.py
 uv run python evaluation/model_comparison.py --both
 uv run python evaluation/model_comparison.py --both --scenario stt_noise
 uv run python evaluation/model_comparison.py --list
+
+# 파이프라인 구간별 latency (short / medium / ambiguous / long × 5회)
+uv run python evaluation/latency_test.py
 ```
+
+`latency_test.py`의 `long` 시나리오는 품종·건강·성격·연락처가 모두 포함된 긴 자유 발화입니다. 결과는 `evaluation/latency_results.json`에 저장됩니다.
 
 ## Python 라이브러리
 

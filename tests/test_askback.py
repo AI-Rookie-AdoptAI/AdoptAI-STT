@@ -19,6 +19,7 @@ from llm.askback import (
     DEFAULT_MAX_ROUNDS,
     SLOT_PRIORITY,
     SLOT_QUESTION_TEMPLATES,
+    get_initial_guide,
     generate_question,
     generate_questions,
     pick_next_slot,
@@ -57,6 +58,15 @@ def _mock_vertex_client(responses: list[dict]) -> MagicMock:
 
 
 class TestQuestionGeneration:
+    def test_initial_guide_mentions_required_fields(self) -> None:
+        guide = get_initial_guide()
+        assert guide == (
+            "품종, 나이, 성별, 체중, 구조 지역, 보호소 연락처를 "
+            "말씀해주시면 바로 공고를 작성해드릴게요!"
+        )
+        for keyword in ("품종", "나이", "성별", "체중", "구조 지역", "보호소 연락처"):
+            assert keyword in guide
+
     @pytest.mark.parametrize(
         ("slot_name", "expected_fragment"),
         [
@@ -203,6 +213,29 @@ class TestAskBackLoop:
 
         assert updated.health_conditions == ["특이사항 없음"]
 
+    def test_update_slots_normalizes_blank_required_strings(self) -> None:
+        slots = _make_slots()
+        client = _mock_vertex_client([{"breed": ""}, {"rescue_region": ""}])
+        engine = AskBackEngine(client=client)
+
+        updated_breed, _ = engine.update_slots(
+            slots,
+            "breed",
+            "",
+            "빈 응답",
+            reference_date=REFERENCE_DATE,
+        )
+        updated_region, _ = engine.update_slots(
+            slots,
+            "rescue_region",
+            "   ",
+            "빈 응답",
+            reference_date=REFERENCE_DATE,
+        )
+
+        assert updated_breed.breed == "미상"
+        assert updated_region.rescue_region == "미상"
+
 
 class TestPipeline:
     def test_pipeline_runs_askback_when_missing(self) -> None:
@@ -221,8 +254,10 @@ class TestPipeline:
         }
         extract_client = _mock_vertex_client(
             [
-                {"corrected_text": "믹스견 3살 수컷 5kg 어제 OO동 구조"},
-                extraction_slots,
+                {
+                    "corrected_text": "믹스견 3살 수컷 5kg 어제 OO동 구조",
+                    **extraction_slots,
+                },
             ]
         )
         askback_client = _mock_vertex_client(
@@ -256,8 +291,8 @@ class TestPipeline:
     def test_pipeline_skips_askback_without_callback(self) -> None:
         extract_client = _mock_vertex_client(
             [
-                {"corrected_text": "믹스견"},
                 {
+                    "corrected_text": "믹스견",
                     "breed": "믹스견",
                     "estimated_age": {"value": 3, "unit": "년"},
                     "sex": "수컷",

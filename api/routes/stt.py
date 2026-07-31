@@ -125,6 +125,7 @@ async def transcribe_and_start(
         corrected_text=pipeline_result.corrected_text,
         missing_slots=pipeline_result.missing_slots,
         pending_slot=pipeline_result.pending_slot,
+        confirmation=pipeline_result.confirmation,
         ready_for_notice=pipeline_result.ready_for_notice,
         ttl_remaining_seconds=pipeline_result.ttl_remaining_seconds,
     )

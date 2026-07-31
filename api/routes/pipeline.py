@@ -19,6 +19,11 @@ from llm.askback import (
     generate_question,
     pick_next_slot,
 )
+from llm.confirmation import (
+    CONFIRM_PENDING,
+    build_slot_confirmation,
+    is_affirmative,
+)
 from llm.slot_extractor import SlotExtractor, detect_missing_slots
 from time_utils import korea_today
 
@@ -64,20 +69,41 @@ def _next_question(missing_slots: list[str]) -> tuple[str | None, str | None]:
     return pending, generate_question(pending)
 
 
+def _question_for_session(session: PipelineSession) -> str | None:
+    if session.pending_slot is None:
+        return None
+    if session.pending_slot == CONFIRM_PENDING:
+        return build_slot_confirmation(session.slots)
+    return generate_question(session.pending_slot)
+
+
 def _to_pipeline_response(session: PipelineSession) -> PipelineResponse:
-    question = generate_question(session.pending_slot) if session.pending_slot else None
+    question = _question_for_session(session)
+    confirmation = (
+        question if session.pending_slot == CONFIRM_PENDING else build_slot_confirmation(session.slots)
+    )
 
     return PipelineResponse(
         session_id=session.session_id,
-        completed=not session.missing_slots,
+        completed=not session.missing_slots and session.pending_slot is None,
         question=question,
         slots=session.slots,
         corrected_text=session.corrected_text,
         missing_slots=session.missing_slots,
         pending_slot=session.pending_slot,
+        confirmation=confirmation,
         ready_for_notice=session.ready_for_notice,
         ttl_remaining_seconds=session.ttl_remaining_seconds,
     )
+
+
+def _advance_after_confirm(session: PipelineSession) -> None:
+    """확인 단계가 끝나면 다음 누락 슬롯(또는 완료)으로 진행한다."""
+    if not session.missing_slots:
+        session.pending_slot = None
+        return
+    pending_slot, _ = _next_question(session.missing_slots)
+    session.pending_slot = pending_slot
 
 
 def start_pipeline_from_text(stt_text: str) -> PipelineResponse:
@@ -87,7 +113,11 @@ def start_pipeline_from_text(stt_text: str) -> PipelineResponse:
 
     extraction = extractor.extract_slots(stt_text, reference_date=ref_date)
     missing = list(extraction.missing_slots)
-    pending_slot, _ = _next_question(missing) if missing else (None, None)
+    confirmation = build_slot_confirmation(extraction.slots)
+    if confirmation:
+        pending_slot = CONFIRM_PENDING
+    else:
+        pending_slot, _ = _next_question(missing) if missing else (None, None)
 
     session = pipeline_sessions.create(
         raw_text=extraction.raw_text,
@@ -121,6 +151,35 @@ def answer_pipeline(body: PipelineAnswerRequest) -> PipelineResponse:
         if session.missing_slots:
             session.pending_slot, _ = _next_question(session.missing_slots)
             pipeline_sessions.save(session)
+        return _to_pipeline_response(session)
+
+    # 1) 자유 발화 요약 확인 단계
+    if session.pending_slot == CONFIRM_PENDING:
+        session.rounds += 1
+        if is_affirmative(body.answer):
+            _advance_after_confirm(session)
+        else:
+            # 부정·수정 발화 → 원문+수정으로 슬롯 재추출 후 누락 슬롯 재질문
+            extractor = _get_extractor()
+            merged = f"{session.source_text}\n{body.answer.strip()}"
+            try:
+                extraction = extractor.extract_slots(
+                    merged,
+                    reference_date=session.reference_date,
+                )
+            except RuntimeError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"확인 수정을 처리할 수 없습니다: {exc}",
+                ) from exc
+            session.slots = extraction.slots
+            session.source_text = extraction.corrected_text
+            session.corrected_text = extraction.corrected_text
+            session.raw_text = extraction.raw_text
+            session.missing_slots = list(extraction.missing_slots)
+            _advance_after_confirm(session)
+
+        pipeline_sessions.save(session)
         return _to_pipeline_response(session)
 
     askback = _get_askback()
@@ -175,7 +234,7 @@ def get_pipeline_status(session_id: str) -> PipelineStatusResponse:
     return PipelineStatusResponse(
         session_id=session_id,
         exists=True,
-        completed=not session.missing_slots,
+        completed=not session.missing_slots and session.pending_slot is None,
         ready_for_notice=session.ready_for_notice,
         missing_slots=session.missing_slots,
         pending_slot=session.pending_slot,
