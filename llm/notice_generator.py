@@ -23,26 +23,26 @@ from llm.config import DEFAULT_LOCATION, VERTEX_SCOPES, resolve_model_name
 from models.slots import AdoptionNoticeSlots, ContactMethod, ContactMethodType
 
 
-def format_contact_methods(contact_methods: list[ContactMethod]) -> str:
+def format_contact_methods(contact_methods: list[ContactMethod], *, english: bool = False) -> str:
     """contact_methods를 info_table 연락처 문자열로 조합한다."""
     if not contact_methods:
-        return "정보 없음"
+        return "N/A" if english else "정보 없음"
 
     parts: list[str] = []
     for method in contact_methods:
         if method.type == ContactMethodType.PHONE:
             parts.append(method.value)
         elif method.type == ContactMethodType.INSTAGRAM:
-            parts.append(f"인스타그램 {method.value}")
+            parts.append(f"Instagram {method.value}" if english else f"인스타그램 {method.value}")
         elif method.type == ContactMethodType.KAKAO:
-            parts.append(f"카카오톡 {method.value}")
+            parts.append(f"KakaoTalk {method.value}" if english else f"카카오톡 {method.value}")
         else:
             parts.append(method.value)
     return " / ".join(parts)
 
-Platform = Literal["instagram", "daangn", "naver_cafe"]
+Platform = Literal["instagram", "daangn", "pawinhand", "naver_cafe", "stray_animal", "english"]
 
-PLATFORMS: tuple[Platform, ...] = ("instagram", "daangn", "naver_cafe")
+PLATFORMS: tuple[Platform, ...] = ("instagram", "daangn", "pawinhand", "naver_cafe", "stray_animal", "english")
 
 INFO_TABLE_KEYS: tuple[str, ...] = (
     "품종",
@@ -58,6 +58,20 @@ INFO_TABLE_KEYS: tuple[str, ...] = (
     "연락처",
 )
 
+INFO_TABLE_KEYS_EN: tuple[str, ...] = (
+    "Breed",
+    "Estimated Age",
+    "Sex",
+    "Neutered",
+    "Weight",
+    "Appearance",
+    "Health",
+    "Personality",
+    "Rescue Location",
+    "Rescue Date",
+    "Contact",
+)
+
 _BASE_PRINCIPLES = (
     "원칙:\n"
     "- 슬롯에 없는 정보는 절대 창작하지 마세요.\n"
@@ -67,6 +81,36 @@ _BASE_PRINCIPLES = (
     "- info_table 키는 반드시 다음 한글 라벨을 사용하세요: "
     f"{', '.join(INFO_TABLE_KEYS)}.\n"
     "- info_table 값은 슬롯 데이터를 사실 그대로 반영하세요."
+)
+
+_BASE_PRINCIPLES_EN = (
+    "Rules:\n"
+    "- Never invent information not present in the slot data.\n"
+    "- Avoid exaggerated or promotional language (e.g., 'perfect family', 'angel-like').\n"
+    "- If health_conditions is an empty array, use a neutral factual phrase like 'no known health issues'.\n"
+    "- If appearance or personality_notes is null, do not mention them in the body.\n"
+    "- info_table keys must use exactly these English labels: "
+    f"{', '.join(INFO_TABLE_KEYS_EN)}.\n"
+    "- info_table values must faithfully reflect the slot data."
+)
+
+STRAY_ANIMAL_TABLE_KEYS: tuple[str, ...] = (
+    "공고번호",
+    "공고기간",
+    "동물등록번호",
+    "발생일시",
+    "발생장소",
+    "축종",
+    "품종",
+    "색상",
+    "나이",
+    "체중",
+    "성별",
+    "중성화여부",
+    "특이사항",
+    "보호장소",
+    "보호담당자",
+    "연락처",
 )
 
 _PLATFORM_PROMPTS: dict[Platform, str] = {
@@ -92,6 +136,34 @@ _PLATFORM_PROMPTS: dict[Platform, str] = {
         "제목: [입양 공고] 이름 (품종·성별·나이) 형식 권장\n"
         "예시: \"[입양 공고] 보리 (믹스견·수컷·3세) ...\""
     ),
+    "pawinhand": (
+        "플랫폼: 포인핸드\n"
+        "형식: 구조 사연 중심의 따뜻한 서사형 본문, 2~4문단\n"
+        "본문(body) 길이: 300자 이내\n"
+        "제목: '[입양] 이름 – 한 줄 소개' 형식 권장\n"
+        "구조 배경 → 현재 건강/성격 → 입양 안내 순으로 서술하세요\n"
+        "예시: \"OO에서 구조된 보리예요. 처음엔 낯을 가리지만 마음을 열면 졸졸 따라다녀요.\""
+    ),
+    "stray_animal": (
+        "플랫폼: 유기동물 공고 (공식 APMS 양식)\n"
+        "형식: 공문 형식, 짧고 사실 중심, 주관적 표현 금지\n"
+        "본문(body): 1~2문장, 공고 안내 문구만 작성 (예: '해당 동물의 입양을 원하시는 분은 보호 담당자에게 문의하시기 바랍니다.')\n"
+        "제목: '유기동물 입양 공고 – 품종 성별' 형식\n"
+        f"info_table 키는 반드시 다음 항목을 모두 포함하세요: {', '.join(STRAY_ANIMAL_TABLE_KEYS)}\n"
+        "슬롯에 없는 항목은 '미상' 또는 '해당없음'으로 기재하세요\n"
+        "공고번호는 'ADO-YYYYMMDD-001' 형식으로 자동 생성하세요 (rescue_date 기반)"
+    ),
+    "english": (
+        "Platform: English SNS / International\n"
+        "Language: Write entirely in English.\n"
+        "Format: Warm, conversational tone suitable for Instagram or Facebook.\n"
+        "Body (body) length: under 200 characters (excluding hashtags).\n"
+        "Title: Short and catchy, in English (recommended: under 10 words).\n"
+        "Include 2–4 relevant English hashtags at the end of the body "
+        "(e.g., #AdoptDontShop #RescueDog).\n"
+        "Example: \"Meet Bori, a sweet 3-year-old mix looking for a forever home! "
+        "#AdoptDontShop #RescueDog\""
+    ),
 }
 
 
@@ -113,23 +185,35 @@ class GeneratedNotice:
         }
 
 
-def _notice_response_schema() -> dict[str, Any]:
+def _notice_response_schema(platform: Platform = "naver_cafe") -> dict[str, Any]:
+    if platform == "english":
+        keys = INFO_TABLE_KEYS_EN
+    elif platform == "stray_animal":
+        keys = STRAY_ANIMAL_TABLE_KEYS
+    else:
+        keys = INFO_TABLE_KEYS
+    if platform == "english":
+        table_desc = "Structured info table (English labels, factual values)"
+    elif platform == "stray_animal":
+        table_desc = "APMS 공식 양식 항목 표 (모든 키 필수, 없는 값은 미상)"
+    else:
+        table_desc = "구조화 정보 표 (키는 한글 라벨, 값은 슬롯 기반 사실)"
     return {
         "type": "object",
         "properties": {
             "title": {
                 "type": "string",
-                "description": "입양 공고 제목 (플랫폼 스타일에 맞게)",
+                "description": "Adoption post title" if platform == "english" else "입양 공고 제목 (플랫폼 스타일에 맞게)",
             },
             "body": {
                 "type": "string",
-                "description": "입양 공고 본문 (플랫폼 스타일·길이 제한 준수)",
+                "description": "Adoption post body (follow platform style and length limit)" if platform == "english" else "입양 공고 본문 (플랫폼 스타일·길이 제한 준수)",
             },
             "info_table": {
                 "type": "object",
-                "description": "구조화 정보 표 (키는 한글 라벨, 값은 슬롯 기반 사실)",
-                "properties": {key: {"type": "string"} for key in INFO_TABLE_KEYS},
-                "required": list(INFO_TABLE_KEYS),
+                "description": table_desc,
+                "properties": {key: {"type": "string"} for key in keys},
+                "required": list(keys),
             },
         },
         "required": ["title", "body", "info_table"],
@@ -146,6 +230,24 @@ def _slots_for_prompt(slots: AdoptionNoticeSlots | dict[str, Any]) -> str:
 
 
 def _system_prompt_for_platform(platform: Platform) -> str:
+    if platform == "english":
+        return (
+            "You are an expert adoption post writer for an animal shelter. "
+            "Write the adoption post using only the provided slot data.\n\n"
+            f"{_PLATFORM_PROMPTS[platform]}\n\n"
+            f"{_BASE_PRINCIPLES_EN}"
+        )
+    if platform == "stray_animal":
+        return (
+            "당신은 유기동물 보호소 공식 입양 공고 작성 전문가입니다. "
+            "APMS 표준 양식에 맞게 제공된 슬롯 데이터만 사용해 공식 입양 공고를 작성하세요.\n\n"
+            f"{_PLATFORM_PROMPTS[platform]}\n\n"
+            "원칙:\n"
+            "- 슬롯에 없는 정보는 절대 창작하지 마세요.\n"
+            "- 주관적 표현, 감성적 표현을 사용하지 마세요.\n"
+            "- 모든 info_table 키는 반드시 포함하고, 값이 없으면 '미상'으로 기재하세요.\n"
+            f"- info_table 키는 반드시 다음 항목만 사용하세요: {', '.join(STRAY_ANIMAL_TABLE_KEYS)}."
+        )
     return (
         "당신은 유기동물 보호소 입양 공고 작성 전문가입니다. "
         "제공된 슬롯 데이터만 사용해 플랫폼에 맞는 입양 공고문을 작성하세요.\n\n"
@@ -207,10 +309,21 @@ class NoticeGenerator:
         if platform not in PLATFORMS:
             raise ValueError(f"지원하지 않는 플랫폼입니다: {platform}")
 
-        user_content = (
-            f"아래 슬롯 데이터로 {platform} 플랫폼용 입양 공고문을 작성하세요.\n\n"
-            f"슬롯 데이터:\n{_slots_for_prompt(slots)}"
-        )
+        if platform == "english":
+            user_content = (
+                f"Write an English adoption post for the {platform} platform "
+                f"using the slot data below.\n\nSlot data:\n{_slots_for_prompt(slots)}"
+            )
+        elif platform == "stray_animal":
+            user_content = (
+                f"아래 슬롯 데이터로 APMS 공식 유기동물 입양 공고를 작성하세요.\n\n"
+                f"슬롯 데이터:\n{_slots_for_prompt(slots)}"
+            )
+        else:
+            user_content = (
+                f"아래 슬롯 데이터로 {platform} 플랫폼용 입양 공고문을 작성하세요.\n\n"
+                f"슬롯 데이터:\n{_slots_for_prompt(slots)}"
+            )
 
         response = self.client.models.generate_content(
             model=self.model,
@@ -219,7 +332,7 @@ class NoticeGenerator:
                 system_instruction=_system_prompt_for_platform(platform),
                 temperature=0.3,
                 response_mime_type="application/json",
-                response_json_schema=_notice_response_schema(),
+                response_json_schema=_notice_response_schema(platform),
             ),
         )
         if not response.text:
@@ -227,8 +340,17 @@ class NoticeGenerator:
 
         try:
             payload = json.loads(response.text)
-            info_table = {key: str(payload["info_table"][key]) for key in INFO_TABLE_KEYS}
-            info_table["연락처"] = format_contact_methods(slots.contact_methods)
+            if platform == "english":
+                table_keys = INFO_TABLE_KEYS_EN
+                contact_key = "Contact"
+            elif platform == "stray_animal":
+                table_keys = STRAY_ANIMAL_TABLE_KEYS
+                contact_key = "연락처"
+            else:
+                table_keys = INFO_TABLE_KEYS
+                contact_key = "연락처"
+            info_table = {key: str(payload["info_table"].get(key, "미상")) for key in table_keys}
+            info_table[contact_key] = format_contact_methods(slots.contact_methods, english=(platform == "english"))
             return GeneratedNotice(
                 title=str(payload["title"]).strip(),
                 body=str(payload["body"]).strip(),

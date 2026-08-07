@@ -9,6 +9,13 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class HeartwormResult(StrEnum):
+    NEGATIVE = "음성"
+    POSITIVE = "양성"
+    NOT_TESTED = "미검사"
+    UNKNOWN = "미상"
+
+
 class Sex(StrEnum):
     MALE = "수컷"
     FEMALE = "암컷"
@@ -106,6 +113,27 @@ SLOT_FIELD_META: list[SlotFieldMeta] = [
         examples=[True, False],
     ),
     SlotFieldMeta(
+        name="is_vaccinated",
+        required=True,
+        type="boolean",
+        description="기본 예방접종(종합백신 등) 완료 여부. 미확인이면 null",
+        examples=[True, False],
+    ),
+    SlotFieldMeta(
+        name="heartworm_result",
+        required=False,
+        type="string",
+        description="심장사상충 검사 결과 (음성/양성/미검사/미상)",
+        examples=["음성", "양성", "미검사", "미상"],
+    ),
+    SlotFieldMeta(
+        name="microchip_registered",
+        required=False,
+        type="boolean",
+        description="마이크로칩 등록 여부. 미확인이면 null",
+        examples=[True, False],
+    ),
+    SlotFieldMeta(
         name="weight_kg",
         required=True,
         type="number",
@@ -178,9 +206,12 @@ class AdoptionNoticeSlots(BaseModel):
                     "estimated_age": {"value": 11, "unit": "년"},
                     "sex": "수컷",
                     "is_neutered": True,
+                    "is_vaccinated": True,
+                    "heartworm_result": "음성",
+                    "microchip_registered": True,
                     "weight_kg": 3.0,
                     "appearance": "흰색",
-                    "health_conditions": ["심장사상충"],
+                    "health_conditions": [],
                     "personality_notes": "사람을 잘 따름, 온순함",
                     "rescue_region": "경남 창원시 성산구 대방동",
                     "rescue_date": "2026-06-30",
@@ -205,6 +236,10 @@ class AdoptionNoticeSlots(BaseModel):
     ]
     sex: Annotated[Sex, Field(description="성별", examples=["수컷", "암컷", "미상"])]
     is_neutered: Annotated[bool, Field(description="중성화 수술 여부", examples=[True, False])]
+    is_vaccinated: Annotated[
+        bool | None,
+        Field(default=None, description="기본 예방접종 완료 여부. 미확인이면 null", examples=[True, False]),
+    ] = None
     weight_kg: Annotated[
         float,
         Field(ge=0, description="체중(킬로그램)", examples=[0.2, 3.5, 12]),
@@ -239,6 +274,14 @@ class AdoptionNoticeSlots(BaseModel):
     ]
 
     # --- optional ---
+    heartworm_result: Annotated[
+        HeartwormResult | None,
+        Field(default=None, description="심장사상충 검사 결과", examples=["음성", "양성", "미검사"]),
+    ] = None
+    microchip_registered: Annotated[
+        bool | None,
+        Field(default=None, description="마이크로칩 등록 여부. 미확인이면 null", examples=[True, False]),
+    ] = None
     name: Annotated[
         str | None,
         Field(

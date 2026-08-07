@@ -9,6 +9,7 @@
     "estimated_age",
     "sex",
     "is_neutered",
+    "is_vaccinated",
     "weight_kg",
     "rescue_region",
     "rescue_date",
@@ -58,6 +59,32 @@
       "description": "중성화 수술 여부",
       "examples": [true, false],
       "x-required": true
+    },
+    "is_vaccinated": {
+      "type": "boolean",
+      "description": "기본 예방접종(종합백신 등) 완료 여부. 미확인이면 null",
+      "examples": [true, false],
+      "x-required": true
+    },
+    "heartworm_result": {
+      "type": "string",
+      "enum": ["음성", "양성", "미검사", "미상"],
+      "description": "심장사상충 검사 결과",
+      "examples": ["음성", "양성", "미검사"],
+      "x-required": false
+    },
+    "microchip_registered": {
+      "type": "boolean",
+      "description": "마이크로칩 등록 여부. 미확인이면 null",
+      "examples": [true, false],
+      "x-required": false
+    },
+    "species": {
+      "type": "string",
+      "enum": ["dog", "cat", "other"],
+      "description": "동물 종류. dog(개), cat(고양이), other(그 외)",
+      "examples": ["dog", "cat", "other"],
+      "x-required": false
     },
     "weight_kg": {
       "type": "number",
@@ -159,12 +186,16 @@
       "estimated_age",
       "sex",
       "is_neutered",
+      "is_vaccinated",
       "weight_kg",
       "rescue_region",
       "rescue_date",
       "contact_methods"
     ],
     "optional": [
+      "species",
+      "heartworm_result",
+      "microchip_registered",
       "appearance",
       "health_conditions",
       "personality_notes"

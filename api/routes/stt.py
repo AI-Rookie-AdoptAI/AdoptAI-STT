@@ -107,11 +107,16 @@ async def transcribe_and_start(
     """음성 파일을 STT 전사한 뒤 슬롯 추출 파이프라인을 시작한다."""
     transcribe_result = await transcribe_audio(file=file, use_prompt=use_prompt)
 
+    if not transcribe_result.stt_text.strip():
+        raise HTTPException(status_code=400, detail="음성에서 텍스트를 인식하지 못했습니다.")
+
     try:
         pipeline_result = await run_in_threadpool(
             start_pipeline_from_text,
             transcribe_result.stt_text,
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 

@@ -27,7 +27,7 @@ from llm.config import (
     VERTEX_SCOPES,
     resolve_model_name,
 )
-from models.slots import AdoptionNoticeSlots, Sex, SLOT_FIELD_META
+from models.slots import AdoptionNoticeSlots, HeartwormResult, Sex, SLOT_FIELD_META
 from time_utils import korea_today
 
 DEFAULT_VOCAB_PATH = ROOT / "domain_vocab.json"
@@ -37,6 +37,9 @@ _AMBIGUOUS_REGION_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _NEUTER_MENTION_PATTERN = re.compile(r"중성화")
+_VACCINE_MENTION_PATTERN = re.compile(r"예방\s*접종|접종\s*완료|백신|혼합\s*백신|종합\s*백신|DHPPi|DHPP")
+_HEARTWORM_MENTION_PATTERN = re.compile(r"심장\s*사상충|사상충|heartworm", re.IGNORECASE)
+_MICROCHIP_MENTION_PATTERN = re.compile(r"마이크로\s*칩|마칩|microchip", re.IGNORECASE)
 _TEMPORAL_MENTION_PATTERN = re.compile(
     r"어제|그제|오늘|엊그제|"
     r"\d{4}[-년./]\d{1,2}|"
@@ -112,7 +115,7 @@ def detect_missing_slots(
     if not breed or breed in {"미상", "불명", "미확인", "알 수 없음"}:
         missing.append("breed")
 
-    if slots.estimated_age.value <= 0:
+    if "estimated_age" not in answered and slots.estimated_age.value <= 0:
         missing.append("estimated_age")
     elif "estimated_age" not in answered and not _AGE_MENTION_PATTERN.search(source_text):
         missing.append("estimated_age")
@@ -124,7 +127,23 @@ def detect_missing_slots(
     if "is_neutered" not in answered and not _NEUTER_MENTION_PATTERN.search(source_text):
         missing.append("is_neutered")
 
-    if slots.weight_kg <= 0:
+    # 예방접종: 재질의로 답변받았거나 명시적 언급이 있으면 filled
+    if "is_vaccinated" not in answered and slots.is_vaccinated is None and not _VACCINE_MENTION_PATTERN.search(source_text):
+        missing.append("is_vaccinated")
+
+    # 심장사상충: 선택 슬롯 — 답변받지 않았고 언급도 없으면 missing
+    if "heartworm_result" not in answered and slots.heartworm_result is None and not _HEARTWORM_MENTION_PATTERN.search(source_text):
+        missing.append("heartworm_result")
+
+    # 마이크로칩: 선택 슬롯
+    if "microchip_registered" not in answered and slots.microchip_registered is None and not _MICROCHIP_MENTION_PATTERN.search(source_text):
+        missing.append("microchip_registered")
+
+    # species: 언급 없으면 missing (breed에서 추론 가능하므로 낮은 우선순위)
+    if "species" not in answered and slots.species is None:
+        missing.append("species")
+
+    if "weight_kg" not in answered and slots.weight_kg <= 0:
         missing.append("weight_kg")
     elif "weight_kg" not in answered and not _WEIGHT_MENTION_PATTERN.search(source_text):
         missing.append("weight_kg")
@@ -389,6 +408,8 @@ class SlotExtractor:
     ) -> SlotExtractionResult:
         """transcribe된 텍스트에서 보정+슬롯 추출을 단일 LLM 호출로 수행한다."""
         raw_text = text.strip()
+        if not raw_text:
+            raise ValueError("전사 텍스트가 비어 있어 슬롯을 추출할 수 없습니다.")
         ref_date = reference_date or korea_today()
 
         field_descriptions = "\n".join(

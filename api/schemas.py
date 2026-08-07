@@ -44,6 +44,9 @@ class PipelineResponse(BaseModel):
     )
     ready_for_notice: bool = False
     ttl_remaining_seconds: int = 0
+    answer_rejected: bool = False
+    rejection_hint: str | None = None
+    answered_slots: list[str] = Field(default_factory=list)
 
 
 class PipelineStatusResponse(BaseModel):
@@ -79,3 +82,5 @@ class SttTranscribeAndStartResponse(SttTranscribeResponse):
     confirmation: str | None = None
     ready_for_notice: bool = False
     ttl_remaining_seconds: int = 0
+    answer_rejected: bool = False
+    rejection_hint: str | None = None

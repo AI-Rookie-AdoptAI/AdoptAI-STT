@@ -51,6 +51,7 @@ def _get_askback() -> AskBackEngine:
 
 class PipelineStartRequest(BaseModel):
     stt_text: str = Field(min_length=1, description="STT 변환된 텍스트")
+    prefill_slots: dict | None = Field(default=None, description="이미 수집된 슬롯 (수정 요청 시 전달)")
 
 
 class PipelineAnswerRequest(BaseModel):
@@ -77,7 +78,12 @@ def _question_for_session(session: PipelineSession) -> str | None:
     return generate_question(session.pending_slot)
 
 
-def _to_pipeline_response(session: PipelineSession) -> PipelineResponse:
+def _to_pipeline_response(
+    session: PipelineSession,
+    *,
+    answer_rejected: bool = False,
+    rejection_hint: str | None = None,
+) -> PipelineResponse:
     question = _question_for_session(session)
     confirmation = (
         question if session.pending_slot == CONFIRM_PENDING else build_slot_confirmation(session.slots)
@@ -94,6 +100,9 @@ def _to_pipeline_response(session: PipelineSession) -> PipelineResponse:
         confirmation=confirmation,
         ready_for_notice=session.ready_for_notice,
         ttl_remaining_seconds=session.ttl_remaining_seconds,
+        answer_rejected=answer_rejected,
+        rejection_hint=rejection_hint,
+        answered_slots=list(session.answered_slots),
     )
 
 
@@ -106,14 +115,37 @@ def _advance_after_confirm(session: PipelineSession) -> None:
     session.pending_slot = pending_slot
 
 
-def start_pipeline_from_text(stt_text: str) -> PipelineResponse:
+def start_pipeline_from_text(stt_text: str, prefill_slots: dict | None = None) -> PipelineResponse:
     """STT 텍스트로 파이프라인을 시작하고 세션을 생성한다."""
     extractor = _get_extractor()
     ref_date = korea_today()
 
     extraction = extractor.extract_slots(stt_text, reference_date=ref_date)
-    missing = list(extraction.missing_slots)
-    confirmation = build_slot_confirmation(extraction.slots)
+
+    # prefill 슬롯이 있으면 새로 추출한 값 위에 기존 값을 merge하되,
+    # 새 텍스트에서 추출된 값이 있으면 우선한다.
+    merged_slots = extraction.slots
+    answered: set[str] = set()
+    if prefill_slots:
+        try:
+            from models.slots import AdoptionNoticeSlots
+            # _answered 키는 슬롯 필드가 아니므로 분리
+            explicit_answered = set(prefill_slots.pop("_answered", []) or [])
+            merged_dict = {**prefill_slots}
+            new_dict = extraction.slots.model_dump()
+            for k, v in new_dict.items():
+                if v not in (None, "미상", "unknown", [], "", 0, 0.0):
+                    if isinstance(v, dict) and v.get("value", 1) == 0:
+                        continue
+                    merged_dict[k] = v
+            merged_slots = AdoptionNoticeSlots.model_validate(merged_dict)
+            # prefill에 값이 있는 슬롯 + 명시적으로 저장된 answered 슬롯 모두 인정
+            answered = explicit_answered | {k for k, v in prefill_slots.items() if v not in (None, "미상", "unknown", [])}
+        except Exception:
+            pass
+
+    missing = detect_missing_slots(merged_slots, extraction.corrected_text, reference_date=ref_date, answered_slots=answered)
+    confirmation = build_slot_confirmation(merged_slots)
     if confirmation:
         pending_slot = CONFIRM_PENDING
     else:
@@ -122,11 +154,13 @@ def start_pipeline_from_text(stt_text: str) -> PipelineResponse:
     session = pipeline_sessions.create(
         raw_text=extraction.raw_text,
         corrected_text=extraction.corrected_text,
-        slots=extraction.slots,
+        slots=merged_slots,
         missing_slots=missing,
         pending_slot=pending_slot,
         reference_date=ref_date,
     )
+    session.answered_slots = answered
+    pipeline_sessions.save(session)
     return _to_pipeline_response(session)
 
 
@@ -134,7 +168,7 @@ def start_pipeline_from_text(stt_text: str) -> PipelineResponse:
 def start_pipeline(body: PipelineStartRequest) -> PipelineResponse:
     """STT 텍스트에서 슬롯을 추출하고, 누락 슬롯이 있으면 첫 재질의를 반환한다."""
     try:
-        return start_pipeline_from_text(body.stt_text)
+        return start_pipeline_from_text(body.stt_text, prefill_slots=body.prefill_slots)
     except RuntimeError as exc:
         logger.exception("Pipeline start failed")
         raise HTTPException(status_code=500, detail="슬롯 추출에 실패했습니다.") from exc
@@ -184,7 +218,7 @@ def answer_pipeline(body: PipelineAnswerRequest) -> PipelineResponse:
 
     askback = _get_askback()
     try:
-        updated_slots, updated_source = askback.update_slots(
+        updated_slots, updated_source, is_relevant, rejection_hint = askback.update_slots(
             session.slots,
             session.pending_slot,
             body.answer,
@@ -196,6 +230,11 @@ def answer_pipeline(body: PipelineAnswerRequest) -> PipelineResponse:
             status_code=422,
             detail=f"답변을 처리할 수 없습니다: {exc}",
         ) from exc
+
+    if not is_relevant:
+        # 슬롯 업데이트 없이 같은 질문 유지, 재질의 안내 포함
+        pipeline_sessions.save(session)
+        return _to_pipeline_response(session, answer_rejected=True, rejection_hint=rejection_hint)
 
     session.rounds += 1
     session.slots = updated_slots

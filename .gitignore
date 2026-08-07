@@ -9,9 +9,9 @@ wheels/
 # Virtual environments
 .venv
 
-# Accidentally tracked system paths (site-packages symlink artifacts)
-C/
-C:/
+# Accidentally tracked system paths (Git for Windows site-packages symlink)
+/C:/
+/C/
 
 # Secrets
 gcp_key.json

@@ -22,18 +22,22 @@ from pydantic import ValidationError
 
 from llm.config import DEFAULT_LOCATION, VERTEX_SCOPES, resolve_model_name
 from llm.slot_extractor import detect_missing_slots
-from models.slots import AdoptionNoticeSlots, ContactMethod, EstimatedAge, Sex
+from models.slots import AdoptionNoticeSlots, ContactMethod, EstimatedAge, HeartwormResult, Sex
 from time_utils import korea_today
 
 DEFAULT_MAX_ROUNDS = 12
 
 # 가장 중요한 누락 슬롯부터 재질의한다.
 SLOT_PRIORITY: tuple[str, ...] = (
+    "species",
     "breed",
     "sex",
     "estimated_age",
     "weight_kg",
     "is_neutered",
+    "is_vaccinated",
+    "heartworm_result",
+    "microchip_registered",
     "rescue_region",
     "rescue_date",
     "contact_methods",
@@ -44,10 +48,14 @@ SLOT_PRIORITY: tuple[str, ...] = (
 
 # 핸즈프리 TTS용 — 짧고 자연스러운 한 문장 (슬롯 목록 나열 금지)
 SLOT_QUESTION_TEMPLATES: dict[str, str] = {
+    "species": "강아지인지, 고양이인지, 아니면 다른 동물인지 알려주세요.",
     "breed": "품종을 알려주세요.",
     "estimated_age": "추정 나이를 알려주세요.",
     "sex": "성별을 알려주세요.",
     "is_neutered": "중성화 여부를 알려주세요.",
+    "is_vaccinated": "예방접종(종합백신 등)을 완료했나요?",
+    "heartworm_result": "심장사상충 검사 결과를 알려주세요. 검사하지 않았으면 그렇게 말씀해 주세요.",
+    "microchip_registered": "마이크로칩 등록이 되어 있나요? 모르시면 그렇게 말씀해 주세요.",
     "weight_kg": "체중을 알려주세요.",
     "rescue_region": "구조 지역을 알려주세요.",
     "rescue_date": "구조 일자를 알려주세요.",
@@ -63,6 +71,11 @@ INITIAL_GUIDE_TEXT = (
 )
 
 _SLOT_UPDATE_SCHEMAS: dict[str, dict[str, Any]] = {
+    "species": {
+        "type": "object",
+        "properties": {"species": {"type": "string", "enum": ["dog", "cat", "other"]}},
+        "required": ["species"],
+    },
     "breed": {
         "type": "object",
         "properties": {"breed": {"type": "string"}},
@@ -91,6 +104,21 @@ _SLOT_UPDATE_SCHEMAS: dict[str, dict[str, Any]] = {
         "type": "object",
         "properties": {"is_neutered": {"type": "boolean"}},
         "required": ["is_neutered"],
+    },
+    "is_vaccinated": {
+        "type": "object",
+        "properties": {"is_vaccinated": {"type": "string", "enum": ["완료", "미완료", "모름"]}},
+        "required": ["is_vaccinated"],
+    },
+    "heartworm_result": {
+        "type": "object",
+        "properties": {"heartworm_result": {"type": "string", "enum": ["음성", "양성", "미검사", "미상"]}},
+        "required": ["heartworm_result"],
+    },
+    "microchip_registered": {
+        "type": "object",
+        "properties": {"microchip_registered": {"type": "string", "enum": ["등록됨", "미등록", "모름"]}},
+        "required": ["microchip_registered"],
     },
     "weight_kg": {
         "type": "object",
@@ -258,27 +286,58 @@ class AskBackEngine:
         *,
         reference_date: date,
     ) -> dict[str, Any]:
-        """재질의 답변을 단일 슬롯 값으로 파싱한다."""
-        schema = _SLOT_UPDATE_SCHEMAS[slot_name]
+        """재질의 답변을 단일 슬롯 값으로 파싱한다.
+
+        반환값에 'is_relevant' (bool) 키가 포함된다.
+        False이면 답변이 질문과 무관한 것이므로 호출자가 재질의해야 한다.
+        """
+        slot_schema = _SLOT_UPDATE_SCHEMAS[slot_name]
+        # is_relevant + hint + 슬롯 값을 한 번에 뽑는 래핑 스키마
+        schema: dict[str, Any] = {
+            "type": "object",
+            "properties": {
+                "is_relevant": {
+                    "type": "boolean",
+                    "description": (
+                        "답변이 질문과 관련된 내용인지 여부. "
+                        "질문한 슬롯과 전혀 다른 정보(예: 외형을 물었는데 성격을 답하는 경우)면 false."
+                    ),
+                },
+                "hint": {
+                    "type": "string",
+                    "description": "is_relevant가 false일 때만 사용자에게 보여줄 짧은 재질의 안내 (1문장, 한국어).",
+                },
+                **slot_schema["properties"],
+            },
+            "required": ["is_relevant", "hint", *slot_schema.get("required", [])],
+        }
+        question_text = SLOT_QUESTION_TEMPLATES.get(slot_name, slot_name)
         system_prompt = (
-            "당신은 유기동물 입양 공고 정보 추출 전문가입니다. "
-            f"실무자의 재질의 답변에서 '{slot_name}' 슬롯 값만 추출하세요.\n\n"
+            "당신은 유기동물 입양 공고 정보 추출 전문가입니다.\n\n"
+            f"현재 질문: \"{question_text}\"\n"
+            f"추출 대상 슬롯: '{slot_name}'\n\n"
+            "먼저 답변이 질문과 관련 있는지 판단하세요:\n"
+            "- 질문한 슬롯 주제(예: 외형·모색)와 전혀 다른 내용(예: 성격·나이·품종 등)이면 is_relevant=false.\n"
+            "- 모른다는 표현이나 빈 답변은 is_relevant=true로 처리하세요 (모른다는 것 자체가 답입니다).\n"
+            "- is_relevant=false이면 hint에 무엇을 다시 알려달라는지 한 문장으로 적으세요. "
+            "  슬롯 값 필드는 기본값(빈 문자열 또는 빈 배열)으로 채우세요.\n\n"
             f"기준일: {reference_date.isoformat()} (상대 날짜 '어제' 등은 이 날짜 기준)\n"
             "- 답변에 없는 정보는 추측하지 마세요.\n"
-            "- JSON 스키마 형식에 맞게 반환하세요.\n"
             "- weight_kg: 반드시 킬로그램(kg) 숫자로 반환. "
             "  g/그램 단위로 말한 경우 1000으로 나눠 kg으로 변환하세요. "
             "  예) '100g' → 0.1, '500g' → 0.5, '500그램' → 0.5, '1500g' → 1.5, '2킬로 500' → 2.5\n"
             "- estimated_age: value는 숫자, unit은 '년'/'개월'/'일' 중 하나. "
             "  한글 숫자도 변환하세요: 한=1, 두=2, 세=3, 네=4, 다섯=5, 여섯=6. "
-            "  복합 표현은 개월로 환산하세요: '1년 2개월' → {value:14, unit:'개월'}. "
-            "  예) '두살' → {value:2, unit:'년'}, '3개월' → {value:3, unit:'개월'}, "
-            "  '1살 3개월' → {value:15, unit:'개월'}"
-            "\n- appearance/personality_notes: '모름', '잘 모르겠어요', '미상'처럼 "
-            "알 수 없다는 답변은 반드시 '미상'으로 반환하세요."
-            "\n- health_conditions: '특이사항 없음', '건강 문제 없음' 등 이상이 없다는 "
+            "  복합 표현은 개월로 환산하세요: '1년 2개월' → {value:14, unit:'개월'}.\n"
+            "- appearance/personality_notes: '모름', '잘 모르겠어요', '미상'처럼 "
+            "알 수 없다는 답변은 반드시 '미상'으로 반환하세요.\n"
+            "- health_conditions: '특이사항 없음', '건강 문제 없음' 등 이상이 없다는 "
             "답변은 ['특이사항 없음']으로 반환하세요. '모름', '잘 모르겠어요', '미상'은 "
-            "빈 배열([])로 반환하고, 확인된 질환·검진 결과는 문자열 목록으로 반환하세요."
+            "빈 배열([])로 반환하고, 확인된 질환·검진 결과는 문자열 목록으로 반환하세요.\n"
+            "- is_vaccinated: '완료/했어요/맞았어요' → '완료', '미완료/안 했어요' → '미완료', "
+            "'모름/잘 모르겠어요' → '모름'.\n"
+            "- microchip_registered: '등록됨/됐어요' → '등록됨', '미등록/안 됐어요' → '미등록', "
+            "'모름/잘 모르겠어요' → '모름'."
         )
         response = self.client.models.generate_content(
             model=self.model,
@@ -302,15 +361,20 @@ class AskBackEngine:
         source_text: str,
         *,
         reference_date: date | None = None,
-    ) -> tuple[AdoptionNoticeSlots, str]:
+    ) -> tuple[AdoptionNoticeSlots, str, bool, str | None]:
         """
         재질의 답변을 반영해 슬롯과 누적 소스 텍스트를 갱신한다.
 
         Returns:
-            (갱신된 슬롯, 답변이 추가된 소스 텍스트)
+            (갱신된 슬롯, 소스 텍스트, is_relevant, rejection_hint)
+            is_relevant=False이면 슬롯은 원본 그대로 반환되고 hint에 재질의 안내가 담긴다.
         """
         ref_date = reference_date or korea_today()
         parsed = self._parse_slot_answer(slot_name, answer, reference_date=ref_date)
+
+        if not parsed.get("is_relevant", True):
+            hint = parsed.get("hint") or f"{SLOT_QUESTION_TEMPLATES.get(slot_name, slot_name)}"
+            return slots, source_text, False, hint
 
         data = slots.model_dump(mode="json")
         if slot_name == "estimated_age":
@@ -319,6 +383,14 @@ class AskBackEngine:
             ).model_dump(mode="json")
         elif slot_name == "sex":
             data["sex"] = Sex(parsed["sex"]).value
+        elif slot_name == "is_vaccinated":
+            v = parsed["is_vaccinated"]
+            data["is_vaccinated"] = True if v == "완료" else (False if v == "미완료" else None)
+        elif slot_name == "heartworm_result":
+            data["heartworm_result"] = HeartwormResult(parsed["heartworm_result"]).value
+        elif slot_name == "microchip_registered":
+            v = parsed["microchip_registered"]
+            data["microchip_registered"] = True if v == "등록됨" else (False if v == "미등록" else None)
         elif slot_name == "rescue_date":
             data["rescue_date"] = parsed["rescue_date"]
         elif slot_name == "contact_methods":
@@ -334,7 +406,7 @@ class AskBackEngine:
 
         updated = AdoptionNoticeSlots.model_validate(data)
         extended_source = f"{source_text.strip()} {answer.strip()}".strip()
-        return updated, extended_source
+        return updated, extended_source, True, None
 
     def run_askback_loop(
         self,
@@ -374,7 +446,7 @@ class AskBackEngine:
                 break
 
             try:
-                current_slots, current_source = self.update_slots(
+                current_slots, current_source, is_relevant, _ = self.update_slots(
                     current_slots,
                     next_slot,
                     answer,
@@ -383,6 +455,10 @@ class AskBackEngine:
                 )
             except (RuntimeError, ValidationError, json.JSONDecodeError, KeyError):
                 break
+
+            if not is_relevant:
+                # 답변이 무관하면 같은 슬롯을 다시 질의 (루프 카운트는 소모)
+                continue
 
             rounds.append(AskBackRound(slot_name=next_slot, question=question, answer=answer))
             answered_slots.add(next_slot)
