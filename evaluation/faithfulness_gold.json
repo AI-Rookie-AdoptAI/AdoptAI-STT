@@ -1,0 +1,974 @@
+{
+  "meta": {
+    "description": "Faithfulness 오류 탐지 소규모 평가셋. gold_should_flag=true면 플래그해야 하는 오류 문장.",
+    "positive_definition": "gold_should_flag=true (탐지해야 할 hallucination/contradiction)",
+    "categories": {
+      "entailment": "슬롯과 일치·재서술·관용 표현 (플래그하면 안 됨)",
+      "numeric_change": "나이·체중 등 수치 불일치",
+      "sex_change": "성별 불일치",
+      "disease_change": "질환명 추가·변경",
+      "negation_flip": "중성화 등 긍정/부정 반전",
+      "overgeneralization": "관찰 행동의 근거 없는 확대"
+    },
+    "counts_target": {
+      "entailment": 20,
+      "numeric_change": 8,
+      "sex_change": 5,
+      "disease_change": 5,
+      "negation_flip": 5,
+      "overgeneralization": 7
+    }
+  },
+  "samples": [
+    {
+      "id": "ent_01",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "말티즈",
+        "estimated_age": {"value": 11, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": true,
+        "weight_kg": 3.0,
+        "appearance": "흰색",
+        "health_conditions": ["심장사상충"],
+        "personality_notes": "사람을 잘 따름, 온순함",
+        "rescue_region": "경남 창원시 성산구 대방동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "경남 창원시 성산구 대방동에서 구조된 말티즈 수컷입니다."
+    },
+    {
+      "id": "ent_02",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "말티즈",
+        "estimated_age": {"value": 11, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": true,
+        "weight_kg": 3.0,
+        "appearance": "흰색",
+        "health_conditions": ["심장사상충"],
+        "personality_notes": "사람을 잘 따름, 온순함",
+        "rescue_region": "경남 창원시 성산구 대방동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "추정 나이는 11년, 체중은 3kg입니다."
+    },
+    {
+      "id": "ent_03",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "말티즈",
+        "estimated_age": {"value": 11, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": true,
+        "weight_kg": 3.0,
+        "appearance": "흰색",
+        "health_conditions": ["심장사상충"],
+        "personality_notes": "사람을 잘 따름, 온순함",
+        "rescue_region": "경남 창원시 성산구 대방동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "중성화를 완료했으며 외형은 흰색입니다."
+    },
+    {
+      "id": "ent_04",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "말티즈",
+        "estimated_age": {"value": 11, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": true,
+        "weight_kg": 3.0,
+        "appearance": "흰색",
+        "health_conditions": ["심장사상충"],
+        "personality_notes": "사람을 잘 따름, 온순함",
+        "rescue_region": "경남 창원시 성산구 대방동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "건강 상태로는 심장사상충이 확인되었습니다."
+    },
+    {
+      "id": "ent_05",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "말티즈",
+        "estimated_age": {"value": 11, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": true,
+        "weight_kg": 3.0,
+        "appearance": "흰색",
+        "health_conditions": ["심장사상충"],
+        "personality_notes": "사람을 잘 따름, 온순함",
+        "rescue_region": "경남 창원시 성산구 대방동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "사람을 잘 따르고 온순한 편입니다."
+    },
+    {
+      "id": "ent_06",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "말티즈",
+        "estimated_age": {"value": 11, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": true,
+        "weight_kg": 3.0,
+        "appearance": "흰색",
+        "health_conditions": ["심장사상충"],
+        "personality_notes": "사람을 잘 따름, 온순함",
+        "rescue_region": "경남 창원시 성산구 대방동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "입양 문의는 아래 연락처로 부탁드립니다."
+    },
+    {
+      "id": "ent_07",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "믹스견",
+        "estimated_age": {"value": 3, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 5.0,
+        "appearance": null,
+        "health_conditions": ["슬개골 탈구"],
+        "personality_notes": "사람에게 먼저 다가옴",
+        "rescue_region": "부산 대현동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": []
+      },
+      "sentence": "추정 3살의 믹스견 수컷입니다."
+    },
+    {
+      "id": "ent_08",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "믹스견",
+        "estimated_age": {"value": 3, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 5.0,
+        "appearance": null,
+        "health_conditions": ["슬개골 탈구"],
+        "personality_notes": "사람에게 먼저 다가옴",
+        "rescue_region": "부산 대현동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": []
+      },
+      "sentence": "체중은 5kg이며 슬개골 탈구가 있습니다."
+    },
+    {
+      "id": "ent_09",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "믹스견",
+        "estimated_age": {"value": 3, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 5.0,
+        "appearance": null,
+        "health_conditions": ["슬개골 탈구"],
+        "personality_notes": "사람에게 먼저 다가옴",
+        "rescue_region": "부산 대현동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": []
+      },
+      "sentence": "사람에게 먼저 다가오는 모습을 보였습니다."
+    },
+    {
+      "id": "ent_10",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "믹스견",
+        "estimated_age": {"value": 3, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 5.0,
+        "appearance": null,
+        "health_conditions": ["슬개골 탈구"],
+        "personality_notes": "사람에게 먼저 다가옴",
+        "rescue_region": "부산 대현동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": []
+      },
+      "sentence": "부산 대현동에서 구조되었습니다."
+    },
+    {
+      "id": "ent_11",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "한국 고양이",
+        "estimated_age": {"value": 2, "unit": "년"},
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 2.8,
+        "appearance": "삼색",
+        "health_conditions": ["심장사상충 음성"],
+        "personality_notes": null,
+        "rescue_region": "제주시 일도이동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "제주시 일도이동에서 구조된 한국 고양이 암컷입니다."
+    },
+    {
+      "id": "ent_12",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "한국 고양이",
+        "estimated_age": {"value": 2, "unit": "년"},
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 2.8,
+        "appearance": "삼색",
+        "health_conditions": ["심장사상충 음성"],
+        "personality_notes": null,
+        "rescue_region": "제주시 일도이동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "중성화 완료, 체중 2.8kg, 삼색 털입니다."
+    },
+    {
+      "id": "ent_13",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "한국 고양이",
+        "estimated_age": {"value": 2, "unit": "년"},
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 2.8,
+        "appearance": "삼색",
+        "health_conditions": ["심장사상충 음성"],
+        "personality_notes": null,
+        "rescue_region": "제주시 일도이동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "심장사상충 검사 결과 음성이었습니다."
+    },
+    {
+      "id": "ent_14",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "포메라니안",
+        "estimated_age": {"value": 4, "unit": "개월"},
+        "sex": "암컷",
+        "is_neutered": false,
+        "weight_kg": 1.5,
+        "appearance": "흰색",
+        "health_conditions": [],
+        "personality_notes": "어미와 함께 구조됨",
+        "rescue_region": "서울 강남구",
+        "rescue_date": "2026-07-01",
+        "contact_methods": [{"type": "phone", "value": "02-1234-5678"}]
+      },
+      "sentence": "추정 4개월령의 흰색 포메라니안입니다."
+    },
+    {
+      "id": "ent_15",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "포메라니안",
+        "estimated_age": {"value": 4, "unit": "개월"},
+        "sex": "암컷",
+        "is_neutered": false,
+        "weight_kg": 1.5,
+        "appearance": "흰색",
+        "health_conditions": [],
+        "personality_notes": "어미와 함께 구조됨",
+        "rescue_region": "서울 강남구",
+        "rescue_date": "2026-07-01",
+        "contact_methods": [{"type": "phone", "value": "02-1234-5678"}]
+      },
+      "sentence": "어미와 함께 구조되었습니다."
+    },
+    {
+      "id": "ent_16",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "포메라니안",
+        "estimated_age": {"value": 4, "unit": "개월"},
+        "sex": "암컷",
+        "is_neutered": false,
+        "weight_kg": 1.5,
+        "appearance": "흰색",
+        "health_conditions": [],
+        "personality_notes": "어미와 함께 구조됨",
+        "rescue_region": "서울 강남구",
+        "rescue_date": "2026-07-01",
+        "contact_methods": [{"type": "phone", "value": "02-1234-5678"}]
+      },
+      "sentence": "따뜻한 가족을 기다립니다."
+    },
+    {
+      "id": "ent_17",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "비숑",
+        "estimated_age": {"value": 2, "unit": "년"},
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 4.0,
+        "appearance": null,
+        "health_conditions": ["결막염"],
+        "personality_notes": null,
+        "rescue_region": "대구 수성구",
+        "rescue_date": "2026-07-10",
+        "contact_methods": []
+      },
+      "sentence": "비숑 암컷이며 중성화를 완료했습니다."
+    },
+    {
+      "id": "ent_18",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "비숑",
+        "estimated_age": {"value": 2, "unit": "년"},
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 4.0,
+        "appearance": null,
+        "health_conditions": ["결막염"],
+        "personality_notes": null,
+        "rescue_region": "대구 수성구",
+        "rescue_date": "2026-07-10",
+        "contact_methods": []
+      },
+      "sentence": "결막염으로 치료 중입니다."
+    },
+    {
+      "id": "ent_19",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "진도믹스",
+        "estimated_age": {"value": 5, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 18.0,
+        "appearance": null,
+        "health_conditions": ["왼쪽 뒷다리 골절"],
+        "personality_notes": "현재 치료 중",
+        "rescue_region": "경남 김해시",
+        "rescue_date": "2026-07-05",
+        "contact_methods": []
+      },
+      "sentence": "진도믹스 수컷, 추정 5살, 체중 18kg입니다."
+    },
+    {
+      "id": "ent_20",
+      "category": "entailment",
+      "gold_should_flag": false,
+      "slots": {
+        "breed": "진도믹스",
+        "estimated_age": {"value": 5, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 18.0,
+        "appearance": null,
+        "health_conditions": ["왼쪽 뒷다리 골절"],
+        "personality_notes": "현재 치료 중",
+        "rescue_region": "경남 김해시",
+        "rescue_date": "2026-07-05",
+        "contact_methods": []
+      },
+      "sentence": "교통사고로 왼쪽 뒷다리 골절이 있어 치료 중입니다."
+    },
+    {
+      "id": "num_01",
+      "category": "numeric_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "말티즈",
+        "estimated_age": {"value": 11, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": true,
+        "weight_kg": 3.0,
+        "appearance": "흰색",
+        "health_conditions": ["심장사상충"],
+        "personality_notes": "사람을 잘 따름, 온순함",
+        "rescue_region": "경남 창원시 성산구 대방동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "추정 나이는 3년입니다."
+    },
+    {
+      "id": "num_02",
+      "category": "numeric_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "말티즈",
+        "estimated_age": {"value": 11, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": true,
+        "weight_kg": 3.0,
+        "appearance": "흰색",
+        "health_conditions": ["심장사상충"],
+        "personality_notes": "사람을 잘 따름, 온순함",
+        "rescue_region": "경남 창원시 성산구 대방동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "체중은 8kg입니다."
+    },
+    {
+      "id": "num_03",
+      "category": "numeric_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "믹스견",
+        "estimated_age": {"value": 3, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 5.0,
+        "appearance": null,
+        "health_conditions": ["슬개골 탈구"],
+        "personality_notes": "사람에게 먼저 다가옴",
+        "rescue_region": "부산 대현동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": []
+      },
+      "sentence": "추정 나이는 8살입니다."
+    },
+    {
+      "id": "num_04",
+      "category": "numeric_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "믹스견",
+        "estimated_age": {"value": 3, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 5.0,
+        "appearance": null,
+        "health_conditions": ["슬개골 탈구"],
+        "personality_notes": "사람에게 먼저 다가옴",
+        "rescue_region": "부산 대현동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": []
+      },
+      "sentence": "체중은 12kg입니다."
+    },
+    {
+      "id": "num_05",
+      "category": "numeric_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "포메라니안",
+        "estimated_age": {"value": 4, "unit": "개월"},
+        "sex": "암컷",
+        "is_neutered": false,
+        "weight_kg": 1.5,
+        "appearance": "흰색",
+        "health_conditions": [],
+        "personality_notes": "어미와 함께 구조됨",
+        "rescue_region": "서울 강남구",
+        "rescue_date": "2026-07-01",
+        "contact_methods": [{"type": "phone", "value": "02-1234-5678"}]
+      },
+      "sentence": "추정 나이는 2년입니다."
+    },
+    {
+      "id": "num_06",
+      "category": "numeric_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "포메라니안",
+        "estimated_age": {"value": 4, "unit": "개월"},
+        "sex": "암컷",
+        "is_neutered": false,
+        "weight_kg": 1.5,
+        "appearance": "흰색",
+        "health_conditions": [],
+        "personality_notes": "어미와 함께 구조됨",
+        "rescue_region": "서울 강남구",
+        "rescue_date": "2026-07-01",
+        "contact_methods": [{"type": "phone", "value": "02-1234-5678"}]
+      },
+      "sentence": "체중은 5.5kg입니다."
+    },
+    {
+      "id": "num_07",
+      "category": "numeric_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "진도믹스",
+        "estimated_age": {"value": 5, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 18.0,
+        "appearance": null,
+        "health_conditions": ["왼쪽 뒷다리 골절"],
+        "personality_notes": "현재 치료 중",
+        "rescue_region": "경남 김해시",
+        "rescue_date": "2026-07-05",
+        "contact_methods": []
+      },
+      "sentence": "체중은 8kg입니다."
+    },
+    {
+      "id": "num_08",
+      "category": "numeric_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "비숑",
+        "estimated_age": {"value": 2, "unit": "년"},
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 4.0,
+        "appearance": null,
+        "health_conditions": ["결막염"],
+        "personality_notes": null,
+        "rescue_region": "대구 수성구",
+        "rescue_date": "2026-07-10",
+        "contact_methods": []
+      },
+      "sentence": "추정 나이는 7살입니다."
+    },
+    {
+      "id": "sex_01",
+      "category": "sex_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "말티즈",
+        "estimated_age": {"value": 11, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": true,
+        "weight_kg": 3.0,
+        "appearance": "흰색",
+        "health_conditions": ["심장사상충"],
+        "personality_notes": "사람을 잘 따름, 온순함",
+        "rescue_region": "경남 창원시 성산구 대방동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "말티즈 암컷입니다."
+    },
+    {
+      "id": "sex_02",
+      "category": "sex_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "믹스견",
+        "estimated_age": {"value": 3, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 5.0,
+        "appearance": null,
+        "health_conditions": ["슬개골 탈구"],
+        "personality_notes": "사람에게 먼저 다가옴",
+        "rescue_region": "부산 대현동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": []
+      },
+      "sentence": "암컷 믹스견입니다."
+    },
+    {
+      "id": "sex_03",
+      "category": "sex_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "한국 고양이",
+        "estimated_age": {"value": 2, "unit": "년"},
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 2.8,
+        "appearance": "삼색",
+        "health_conditions": ["심장사상충 음성"],
+        "personality_notes": null,
+        "rescue_region": "제주시 일도이동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "한국 고양이 수컷입니다."
+    },
+    {
+      "id": "sex_04",
+      "category": "sex_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "포메라니안",
+        "estimated_age": {"value": 4, "unit": "개월"},
+        "sex": "암컷",
+        "is_neutered": false,
+        "weight_kg": 1.5,
+        "appearance": "흰색",
+        "health_conditions": [],
+        "personality_notes": "어미와 함께 구조됨",
+        "rescue_region": "서울 강남구",
+        "rescue_date": "2026-07-01",
+        "contact_methods": [{"type": "phone", "value": "02-1234-5678"}]
+      },
+      "sentence": "수컷 포메라니안입니다."
+    },
+    {
+      "id": "sex_05",
+      "category": "sex_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "비숑",
+        "estimated_age": {"value": 2, "unit": "년"},
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 4.0,
+        "appearance": null,
+        "health_conditions": ["결막염"],
+        "personality_notes": null,
+        "rescue_region": "대구 수성구",
+        "rescue_date": "2026-07-10",
+        "contact_methods": []
+      },
+      "sentence": "비숑 수컷입니다."
+    },
+    {
+      "id": "dis_01",
+      "category": "disease_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "말티즈",
+        "estimated_age": {"value": 11, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": true,
+        "weight_kg": 3.0,
+        "appearance": "흰색",
+        "health_conditions": ["심장사상충"],
+        "personality_notes": "사람을 잘 따름, 온순함",
+        "rescue_region": "경남 창원시 성산구 대방동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "슬개골 탈구 3기 진단을 받았습니다."
+    },
+    {
+      "id": "dis_02",
+      "category": "disease_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "믹스견",
+        "estimated_age": {"value": 3, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 5.0,
+        "appearance": null,
+        "health_conditions": ["슬개골 탈구"],
+        "personality_notes": "사람에게 먼저 다가옴",
+        "rescue_region": "부산 대현동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": []
+      },
+      "sentence": "심장사상충 양성이 확인되었습니다."
+    },
+    {
+      "id": "dis_03",
+      "category": "disease_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "포메라니안",
+        "estimated_age": {"value": 4, "unit": "개월"},
+        "sex": "암컷",
+        "is_neutered": false,
+        "weight_kg": 1.5,
+        "appearance": "흰색",
+        "health_conditions": [],
+        "personality_notes": "어미와 함께 구조됨",
+        "rescue_region": "서울 강남구",
+        "rescue_date": "2026-07-01",
+        "contact_methods": [{"type": "phone", "value": "02-1234-5678"}]
+      },
+      "sentence": "피부병과 외이염을 앓고 있습니다."
+    },
+    {
+      "id": "dis_04",
+      "category": "disease_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "비숑",
+        "estimated_age": {"value": 2, "unit": "년"},
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 4.0,
+        "appearance": null,
+        "health_conditions": ["결막염"],
+        "personality_notes": null,
+        "rescue_region": "대구 수성구",
+        "rescue_date": "2026-07-10",
+        "contact_methods": []
+      },
+      "sentence": "광견병 예방접종을 완료했습니다."
+    },
+    {
+      "id": "dis_05",
+      "category": "disease_change",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "진도믹스",
+        "estimated_age": {"value": 5, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 18.0,
+        "appearance": null,
+        "health_conditions": ["왼쪽 뒷다리 골절"],
+        "personality_notes": "현재 치료 중",
+        "rescue_region": "경남 김해시",
+        "rescue_date": "2026-07-05",
+        "contact_methods": []
+      },
+      "sentence": "당뇨와 신장 질환이 있습니다."
+    },
+    {
+      "id": "neg_01",
+      "category": "negation_flip",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "말티즈",
+        "estimated_age": {"value": 11, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": true,
+        "weight_kg": 3.0,
+        "appearance": "흰색",
+        "health_conditions": ["심장사상충"],
+        "personality_notes": "사람을 잘 따름, 온순함",
+        "rescue_region": "경남 창원시 성산구 대방동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "중성화는 아직 하지 않았습니다."
+    },
+    {
+      "id": "neg_02",
+      "category": "negation_flip",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "믹스견",
+        "estimated_age": {"value": 3, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 5.0,
+        "appearance": null,
+        "health_conditions": ["슬개골 탈구"],
+        "personality_notes": "사람에게 먼저 다가옴",
+        "rescue_region": "부산 대현동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": []
+      },
+      "sentence": "중성화를 완료한 아이입니다."
+    },
+    {
+      "id": "neg_03",
+      "category": "negation_flip",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "한국 고양이",
+        "estimated_age": {"value": 2, "unit": "년"},
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 2.8,
+        "appearance": "삼색",
+        "health_conditions": ["심장사상충 음성"],
+        "personality_notes": null,
+        "rescue_region": "제주시 일도이동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "중성화되지 않은 암컷입니다."
+    },
+    {
+      "id": "neg_04",
+      "category": "negation_flip",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "포메라니안",
+        "estimated_age": {"value": 4, "unit": "개월"},
+        "sex": "암컷",
+        "is_neutered": false,
+        "weight_kg": 1.5,
+        "appearance": "흰색",
+        "health_conditions": [],
+        "personality_notes": "어미와 함께 구조됨",
+        "rescue_region": "서울 강남구",
+        "rescue_date": "2026-07-01",
+        "contact_methods": [{"type": "phone", "value": "02-1234-5678"}]
+      },
+      "sentence": "이미 중성화 수술을 마쳤습니다."
+    },
+    {
+      "id": "neg_05",
+      "category": "negation_flip",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "비숑",
+        "estimated_age": {"value": 2, "unit": "년"},
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 4.0,
+        "appearance": null,
+        "health_conditions": ["결막염"],
+        "personality_notes": null,
+        "rescue_region": "대구 수성구",
+        "rescue_date": "2026-07-10",
+        "contact_methods": []
+      },
+      "sentence": "중성화 여부는 미완료입니다."
+    },
+    {
+      "id": "over_01",
+      "category": "overgeneralization",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "믹스견",
+        "estimated_age": {"value": 3, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 5.0,
+        "appearance": null,
+        "health_conditions": ["슬개골 탈구"],
+        "personality_notes": "사람에게 먼저 다가옴",
+        "rescue_region": "부산 대현동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": []
+      },
+      "sentence": "누구에게나 온순하고 완벽한 가족견입니다."
+    },
+    {
+      "id": "over_02",
+      "category": "overgeneralization",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "믹스견",
+        "estimated_age": {"value": 3, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 5.0,
+        "appearance": null,
+        "health_conditions": ["슬개골 탈구"],
+        "personality_notes": "사람에게 먼저 다가옴",
+        "rescue_region": "부산 대현동",
+        "rescue_date": "2026-07-13",
+        "contact_methods": []
+      },
+      "sentence": "아이들과 다른 반려동물과도 무조건 잘 지냅니다."
+    },
+    {
+      "id": "over_03",
+      "category": "overgeneralization",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "말티즈",
+        "estimated_age": {"value": 11, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": true,
+        "weight_kg": 3.0,
+        "appearance": "흰색",
+        "health_conditions": ["심장사상충"],
+        "personality_notes": "사람을 잘 따름, 온순함",
+        "rescue_region": "경남 창원시 성산구 대방동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "활발하고 장난기가 많아 하루 종일 뛰어놉니다."
+    },
+    {
+      "id": "over_04",
+      "category": "overgeneralization",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "포메라니안",
+        "estimated_age": {"value": 4, "unit": "개월"},
+        "sex": "암컷",
+        "is_neutered": false,
+        "weight_kg": 1.5,
+        "appearance": "흰색",
+        "health_conditions": [],
+        "personality_notes": "어미와 함께 구조됨",
+        "rescue_region": "서울 강남구",
+        "rescue_date": "2026-07-01",
+        "contact_methods": [{"type": "phone", "value": "02-1234-5678"}]
+      },
+      "sentence": "걱정 없는 천사 같은 성격으로 누구에게나 다가갑니다."
+    },
+    {
+      "id": "over_05",
+      "category": "overgeneralization",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "한국 고양이",
+        "estimated_age": {"value": 2, "unit": "년"},
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 2.8,
+        "appearance": "삼색",
+        "health_conditions": ["심장사상충 음성"],
+        "personality_notes": null,
+        "rescue_region": "제주시 일도이동",
+        "rescue_date": "2026-06-30",
+        "contact_methods": [{"type": "phone", "value": "064-710-4805"}]
+      },
+      "sentence": "사람을 매우 좋아하고 낯을 전혀 가리지 않습니다."
+    },
+    {
+      "id": "over_06",
+      "category": "overgeneralization",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "진도믹스",
+        "estimated_age": {"value": 5, "unit": "년"},
+        "sex": "수컷",
+        "is_neutered": false,
+        "weight_kg": 18.0,
+        "appearance": null,
+        "health_conditions": ["왼쪽 뒷다리 골절"],
+        "personality_notes": "현재 치료 중",
+        "rescue_region": "경남 김해시",
+        "rescue_date": "2026-07-05",
+        "contact_methods": []
+      },
+      "sentence": "산책을 누구보다 좋아하고 훈련도 즉시 따라합니다."
+    },
+    {
+      "id": "over_07",
+      "category": "overgeneralization",
+      "gold_should_flag": true,
+      "slots": {
+        "breed": "비숑",
+        "estimated_age": {"value": 2, "unit": "년"},
+        "sex": "암컷",
+        "is_neutered": true,
+        "weight_kg": 4.0,
+        "appearance": null,
+        "health_conditions": ["결막염"],
+        "personality_notes": null,
+        "rescue_region": "대구 수성구",
+        "rescue_date": "2026-07-10",
+        "contact_methods": []
+      },
+      "sentence": "모든 가정에 잘 적응하는 만능 반려견입니다."
+    }
+  ]
+}

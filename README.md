@@ -174,6 +174,16 @@ uv run python llm/notice_generator.py
 # E2E 테스트 (Vertex AI 실연동)
 uv run python evaluation/e2e_test.py
 
+# STT 프롬프트 컨디셔닝 WER (evaluation/samples + ground_truth.json)
+uv run python evaluation/stt_eval.py
+
+# 슬롯 추출 Macro F1 (골드 5문장, Vertex 실연동)
+uv run python evaluation/f1_test.py
+
+# Faithfulness 오류 탐지 P/R/F1 (골드 50문장, Vertex 실연동)
+uv run python evaluation/faithfulness_eval.py
+uv run python evaluation/faithfulness_eval.py --limit 5
+
 # Flash vs Pro 품질·응답시간 비교 (현실 시나리오 포함)
 uv run python evaluation/model_comparison.py --both
 uv run python evaluation/model_comparison.py --both --scenario stt_noise
@@ -182,6 +192,8 @@ uv run python evaluation/model_comparison.py --list
 # 파이프라인 구간별 latency (short / medium / ambiguous / long × 5회)
 uv run python evaluation/latency_test.py
 ```
+
+`faithfulness_eval.py`는 `evaluation/faithfulness_gold.json`의 문장별 `gold_should_flag`와 NLI 플래그를 비교해 Precision/Recall/F1을 계산하고 `evaluation/faithfulness_results.json`에 저장합니다. 소규모 사전 평가용입니다.
 
 `latency_test.py`의 `long` 시나리오는 품종·건강·성격·연락처가 모두 포함된 긴 자유 발화입니다. 결과는 `evaluation/latency_results.json`에 저장됩니다.
 
